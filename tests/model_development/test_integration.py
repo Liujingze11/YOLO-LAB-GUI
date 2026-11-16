@@ -38,6 +38,12 @@ class IntegrationTests(unittest.TestCase):
         controller = getattr(self.window, 'model_development', None)
         if controller and controller.widget:
             controller.widget.stop_workers()
+        dialog = getattr(controller, '_annotation_import_dialog', None)
+        if dialog is not None:
+            worker = dialog.worker
+            dialog.reject()
+            if worker is not None: worker.wait(10000)
+            self.app.processEvents()
         self.window.check_latest_version_thread.wait(5000)
         with patch.object(QtWidgets.QMessageBox, 'question', return_value=QtWidgets.QMessageBox.Discard):
             self.window.close(); self.app.processEvents()
@@ -194,6 +200,25 @@ class IntegrationTests(unittest.TestCase):
         QtTest.QTest.mouseClick(c.navigation.widgetForAction(c.home_action), QtCore.Qt.LeftButton)
         self.assertIs(c.stack.currentWidget(), c.workspace_home.home)
 
+    def test_application_version_stays_at_window_bottom_right_on_every_page(self):
+        from yolo_backprop import __version__
+        c = self.controller()
+        version = self.window.findChild(QtWidgets.QLabel, 'WorkbenchVersion')
+        self.assertIsNotNone(version, 'the outer footer shows the package version')
+        self.assertEqual(version.text(), 'v' + __version__)
+        for switch in (c.workspace_home.show_home, c.show_screening, c.show_annotation, c.show_development):
+            switch(); self.app.processEvents()
+            for size in ((1280, 900), (1100, 760)):
+                self.window.resize(*size); self.app.processEvents()
+                self.assertTrue(version.isVisible())
+                bounds = QtCore.QRect(version.mapTo(self.window, QtCore.QPoint()), version.size())
+                self.assertTrue(self.window.rect().contains(bounds))
+                self.assertLessEqual(self.window.width() - bounds.right(), 24)
+                self.assertLessEqual(self.window.height() - bounds.bottom(), 16)
+                content = QtCore.QRect(c.stack.mapTo(self.window, QtCore.QPoint()), c.stack.size())
+                self.assertFalse(content.intersects(bounds))
+                self.assertTrue(c.annotation_view.statusBar().isAncestorOf(self.window.labelCoord))
+
     def wait_for_screening(self, page):
         import time
         deadline = time.monotonic() + 10
@@ -204,6 +229,67 @@ class IntegrationTests(unittest.TestCase):
                 if not page.active_workers(): return
             time.sleep(.01)
         self.fail('screening worker did not finish')
+
+    def test_annotation_import_keeps_project_roots_and_refreshes_canvas_and_screening(self):
+        import json
+        import time
+        from PIL import Image
+        w = self.window; c = self.controller()
+        source = Path(self.temp.name) / 'original'; source.mkdir()
+        Image.new('RGB', (80, 60), 'red').save(source / 'a.png')
+        c.show_screening(); page = c.screening_widget
+        page.open_folder(str(source)); self.wait_for_screening(page)
+        page._import(); self.wait_for_screening(page)
+        roots = (w.image_root, w.label_root, w.config_file)
+        external = Path(self.temp.name) / 'external'; external.mkdir()
+        document = {'info': {'description': 'ISAT', 'width': 80, 'height': 60},
+                    'objects': [{'category': 'imported-car', 'group': 1, 'layer': 2,
+                                 'segmentation': [[2, 2], [60, 2], [60, 40]]}]}
+        label = external / 'a.json'; label.write_text(json.dumps(document)); original = label.read_bytes()
+        with patch.object(QtWidgets.QFileDialog, 'getExistingDirectory', return_value=str(external)):
+            w.actionLabel_dir.trigger()
+        d = getattr(c, '_annotation_import_dialog', None)
+        self.assertIsNotNone(d, 'menu action opens a project import preview')
+        imported = []; d.imported.connect(imported.append)
+        deadline = time.monotonic() + 10
+        while d.plan is None and time.monotonic() < deadline:
+            self.app.processEvents(); time.sleep(.01)
+        self.assertIsNotNone(d.plan)
+        d.start_button.click()
+        while not imported and time.monotonic() < deadline:
+            self.app.processEvents(); time.sleep(.01)
+        self.assertTrue(imported)
+        self.app.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+        from PyQt5 import sip
+        self.assertTrue(sip.isdeleted(d), 'completed previews release their table and worker objects')
+        self.assertEqual((w.image_root, w.label_root, w.config_file), roots)
+        self.assertEqual([polygon.category for polygon in w.polygons], ['imported-car'])
+        self.assertIn('imported-car', w.category_color_dict)
+        self.assertEqual(page.session.items[0].annotation, Path(w.label_root) / 'a.json')
+        self.assertIsNotNone(page.session.items[0].annotation_stamp)
+        self.assertEqual(label.read_bytes(), original)
+
+    def test_annotation_import_cancel_and_unsaved_cancel_preserve_current_state(self):
+        from PIL import Image
+        w = self.window; c = self.controller()
+        source = Path(self.temp.name) / 'original'; source.mkdir()
+        Image.new('RGB', (80, 60), 'red').save(source / 'a.png')
+        c.show_screening(); page = c.screening_widget
+        page.open_folder(str(source)); self.wait_for_screening(page)
+        page._import(); self.wait_for_screening(page)
+        roots = (w.image_root, w.label_root, w.config_file); current = w.current_label
+        with patch.object(QtWidgets.QFileDialog, 'getExistingDirectory', return_value=''):
+            w.actionLabel_dir.trigger()
+        self.assertEqual((w.image_root, w.label_root, w.config_file), roots)
+        self.assertIs(w.current_label, current)
+        w.saved = False
+        with patch.object(QtWidgets.QFileDialog, 'getExistingDirectory', return_value=str(source)), \
+                patch.object(QtWidgets.QMessageBox, 'question', return_value=QtWidgets.QMessageBox.Cancel):
+            w.actionLabel_dir.trigger()
+        self.assertIsNone(getattr(c, '_annotation_import_dialog', None))
+        self.assertFalse(w.saved); self.assertIs(w.current_label, current)
+        self.assertEqual((w.image_root, w.label_root, w.config_file), roots)
+        w.saved = True
 
     def test_screening_navigation_preserves_annotation_and_model_form(self):
         w = self.window; c = self.controller()
@@ -362,11 +448,11 @@ class IntegrationTests(unittest.TestCase):
             (labels/(name+'.json')).write_text(json.dumps(raw))
         w.image_root = str(root); w.label_root = str(labels); w.files_list = ['image0.png']; w.current_index = 0
         w.files_dock_widget.update_widget(); w.show_image(0); self.app.processEvents()
-        w.info_dock_widget.lineEdit_note.setText('保存后再生成训练集'); w.saved = False
+        w.polygons[0].note = '保存后再生成训练集'; w.saved = False
         self.assertTrue(hasattr(c, 'create_dataset_dialog'), 'current ISAT data can be prepared for training')
         dialog = c.create_dataset_dialog()
         self.assertTrue(w.saved)
-        self.assertEqual(json.loads((labels/'image0.json').read_text())['info']['note'], '保存后再生成训练集')
+        self.assertEqual(json.loads((labels/'image0.json').read_text())['objects'][0]['note'], '保存后再生成训练集')
         destination = Path(self.temp.name)/'训练 输入'
         dialog.destination.setText(str(destination)); dialog.start()
         deadline = time.monotonic() + 10

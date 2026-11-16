@@ -1,4 +1,4 @@
-"""Shared window title, commands and native move/resize integration."""
+"""Minimal window controls and native move/resize integration."""
 from PyQt5 import QtCore, QtGui, QtWidgets
 
 
@@ -93,56 +93,26 @@ class WorkbenchTitleBar(QtWidgets.QFrame):
         self._moving = False
         window.setWindowFlag(QtCore.Qt.FramelessWindowHint, True)
         self.setObjectName('WorkbenchTitleBar')
-        self.setFixedHeight(44)
+        self.setFixedHeight(36)
         self.setMinimumWidth(320)
         self.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
-        self.shortcut_button = QtWidgets.QToolButton(self)
-        self.shortcut_button.setText('快捷键')
-        self.shortcut_button.setToolTip('设置数据筛选、数据标注和模型开发的快捷键')
-        self.shortcut_button.setAccessibleName('快捷键设置')
-        self.shortcut_button.setFixedSize(88, 30)
-        self.shortcut_button.setFocusPolicy(QtCore.Qt.TabFocus)
-        self.title = QtWidgets.QLabel(self)
-        self.title.setObjectName('WindowTitle')
-        self.title.setAlignment(QtCore.Qt.AlignCenter)
-        self.title.setTextFormat(QtCore.Qt.PlainText)
-        self.title.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
         self.minimize_button = _WindowButton('minimize', '最小化', self)
         self.maximize_button = _WindowButton('maximize', '最大化', self)
         self.close_button = _WindowButton('close', '关闭', self)
         self.minimize_button.clicked.connect(window.showMinimized)
         self.maximize_button.clicked.connect(self.toggle_maximized)
         self.close_button.clicked.connect(window.close)
-        window.windowTitleChanged.connect(self._update_title)
         self.resize_handles = [_ResizeHandle(window, edges) for edges in (
             QtCore.Qt.LeftEdge, QtCore.Qt.RightEdge, QtCore.Qt.TopEdge, QtCore.Qt.BottomEdge,
             QtCore.Qt.TopEdge | QtCore.Qt.LeftEdge, QtCore.Qt.TopEdge | QtCore.Qt.RightEdge,
             QtCore.Qt.BottomEdge | QtCore.Qt.LeftEdge, QtCore.Qt.BottomEdge | QtCore.Qt.RightEdge)]
         window.installEventFilter(self)
-        self._update_title()
         self._sync_window_state()
-
-    def _update_title(self, *_):
-        text = self._window.windowTitle()
-        self.title.setText(self.title.fontMetrics().elidedText(text, QtCore.Qt.ElideRight, self.title.width()))
-        self.title.setToolTip(text)
-        self.title.setAccessibleName(text)
-        # Mouse-transparent title text lets the bar handle both drag and hover.
-        self.setToolTip(text)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.shortcut_button.move(12, 7)
         for index, button in enumerate((self.minimize_button, self.maximize_button, self.close_button)):
-            button.move(self.width() - 116 + index * 36, 7)
-        # Equal reservations keep the project name centered on the window.
-        self.title.setGeometry(128, 0, max(0, self.width() - 256), self.height())
-        self._update_title()
-
-    def changeEvent(self, event):
-        super().changeEvent(event)
-        if event.type() in (QtCore.QEvent.FontChange, QtCore.QEvent.StyleChange) and hasattr(self, 'title'):
-            self._update_title()
+            button.move(self.width() - 116 + index * 36, 3)
 
     def eventFilter(self, watched, event):
         if watched is self._window and event.type() in (

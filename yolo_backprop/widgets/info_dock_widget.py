@@ -1,28 +1,26 @@
 # -*- coding: utf-8 -*-
 # @Author  : LG
 
-from PyQt5 import QtWidgets
+from pathlib import Path
 
-from yolo_backprop.ui.info_dock import Ui_Form
+from .image_info_overlay import ImageInfoOverlay
 
 
-class InfoDockWidget(QtWidgets.QWidget, Ui_Form):
+class InfoDockWidget(ImageInfoOverlay):
+    """Small, display-only image information in the canvas's top-right corner."""
     def __init__(self, mainwindow):
         super(InfoDockWidget, self).__init__()
-        self.setupUi(self)
         self.mainwindow = mainwindow
+        self.update_widget()
 
-        self.lineEdit_note.textChanged.connect(self.note_changed)
-
-    def note_changed(self):
-        """Add a note for current image."""
-        if self.mainwindow.load_finished:
-            self.mainwindow.set_saved_state(False)
+    def retranslateUi(self, _form):
+        self.update_widget()
 
     def update_widget(self):
-        """Update the information dock widget."""
-        if self.mainwindow.current_label is not None:
-            self.label_width.setText("{}".format(self.mainwindow.current_label.width))
-            self.label_height.setText("{}".format(self.mainwindow.current_label.height))
-            self.label_depth.setText("{}".format(self.mainwindow.current_label.depth))
-            self.lineEdit_note.setText(self.mainwindow.current_label.note)
+        """Refresh the display without modifying annotation metadata."""
+        label = self.mainwindow.current_label
+        if label is None:
+            self.set_image_info()
+        else:
+            filename = Path(self.mainwindow.files_list[self.mainwindow.current_index]).name
+            self.set_image_info(filename, label.width, label.height)

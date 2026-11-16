@@ -24,6 +24,35 @@ class WorkspaceTests(unittest.TestCase):
     def assert_originals(self):
         self.assertEqual({p.name: p.read_bytes() for p in self.source.iterdir()}, self.originals)
 
+    def test_selected_files_create_a_reopenable_project_with_their_annotations(self):
+        session = self.workspace.import_files([self.source / 'a.png'])
+        self.assertEqual([item.name for item in session.items], ['a.png'])
+        self.assertEqual(session.items[0].source.read_bytes(), self.originals['a.png'])
+        self.assertNotEqual(session.items[0].source.stat().st_ino, (self.source / 'a.png').stat().st_ino)
+        self.assertEqual(json.loads(session.items[0].annotation.read_text())['objects'], [])
+        self.assertFalse((session.root / 'b.png').exists())
+        reopened = self.workspace.open_project(session.project_root)
+        self.assertEqual([item.name for item in reopened.items], ['a.png'])
+        self.assertEqual(reopened.origin_root, self.source)
+        self.assert_originals()
+
+    def test_file_import_cancellation_rolls_back_the_copied_project(self):
+        def cancel_after_copy():
+            if (self.workspace.project_dir / 'original_筛选').exists():
+                raise RuntimeError('cancelled')
+        with self.assertRaisesRegex(RuntimeError, 'cancelled'):
+            self.workspace.import_files([self.source / 'a.png', self.source / 'b.png'],
+                                        check_cancelled=cancel_after_copy)
+        self.assertEqual(list(self.workspace.project_dir.iterdir()), [])
+        self.assert_originals()
+
+    def test_file_import_rejects_workspace_sources_without_creating_a_project(self):
+        session = self.workspace.import_folder(self.source)
+        before = list(self.workspace.projects())
+        with self.assertRaises(ValueError): self.workspace.import_files([session.items[0].source])
+        self.assertEqual(list(self.workspace.projects()), before)
+        self.assert_originals()
+
     def test_import_copies_then_save_trash_reopen_restore_and_purge_only_copies(self):
         session = self.workspace.import_folder(self.source)
         a, b = session.items

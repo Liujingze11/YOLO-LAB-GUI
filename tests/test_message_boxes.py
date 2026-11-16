@@ -17,6 +17,7 @@ class MessageBoxTests(unittest.TestCase):
         self.window.cfg = {'software': {'language': 'zh'}}
         self.window.model_development = SimpleNamespace(
             navigation=QtWidgets.QToolBar(self.window),
+            shortcut_button=QtWidgets.QToolButton(self.window),
             **{name + '_action': QtWidgets.QAction(self.window)
                for name in ('home', 'screening', 'annotation', 'development')})
         install_window_theme(self.window)

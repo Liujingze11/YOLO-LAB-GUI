@@ -70,7 +70,8 @@ def widget_stylesheet(dark=False):
     QMainWindow#MainWindow { background: #f5f5f5; }
     QFrame#WorkbenchTitleBar { background: #ededee; border: none; border-bottom: 1px solid #d5d5d8; }
     QFrame#WorkbenchTitleBar QToolButton { font-size: 14px; color: #1d1d1f; }
-    QLabel#WindowTitle { font-size: 14px; font-weight: 600; color: #1d1d1f; }
+    QLabel#WorkbenchVersion { font-size: 11px; color: #86868b; }
+    QStatusBar#WorkbenchFooter { background: transparent; border: none; }
     QFrame#WorkbenchTitleBar QToolButton#WindowClose:hover { background: #e5484d; color: white; border-color: transparent; }
     QFrame#WorkbenchTitleBar QToolButton#WindowClose:pressed { background: #c5363c; color: white; }
     QMainWindow#yoloAnnotationWorkspace, QStackedWidget, QWidget#centralwidget,
@@ -107,9 +108,17 @@ def widget_stylesheet(dark=False):
     QPushButton:default:hover, QPushButton[glassRole="primary"]:hover { background: #1987ff; }
     QPushButton:disabled { color: #98989d; background: rgba(248,248,248,95); border-color: rgba(0,0,0,18); }
     QPushButton:focus, QToolButton:focus { border-color: #007aff; }
+    QToolButton#ScreeningImportButton {
+        background: transparent; color: #6e6e73; border: 1px solid transparent;
+        border-radius: 6px; padding: 3px 8px; }
+    QToolButton#ScreeningImportButton:hover, QToolButton#ScreeningImportButton:pressed {
+        background: rgba(0,122,255,16); color: #007aff; }
+    QToolButton#ScreeningImportButton:focus { border-color: rgba(0,122,255,100); }
+    QToolButton#ScreeningImportButton:disabled { background: transparent; color: #98989d; }
+    QToolButton#ScreeningImportButton[loadingState="complete"] {
+        background: rgba(0,122,255,16); color: #007aff; }
     QWidget#DataScreening QPushButton { min-width: 62px; }
     QFrame#ScreeningImportCard { background: rgba(255,255,255,180); border: 1px solid rgba(0,0,0,22); border-radius: 18px; }
-    QWidget#DataScreening QPushButton#ScreeningImportButton { min-width: 182px; max-width: 182px; min-height: 40px; max-height: 40px; padding: 0; }
     QFrame#ScreeningEmptyState[dropActive="true"] { background: rgba(0,122,255,12); border: 1px dashed #007aff; border-radius: 14px; }
     QWidget#ScreeningTrashPanel { background: rgba(255,255,255,155); border: 1px solid rgba(0,0,0,22); border-radius: 12px; }
     QListWidget#ScreeningTrashStrip { background: transparent; border: none; }
@@ -128,6 +137,12 @@ def widget_stylesheet(dark=False):
     QComboBox QAbstractItemView { background: #fafafa; border: 1px solid #d9d9dc; }
     QGraphicsView { background: #f2f2f4; border: 1px solid rgba(0,0,0,18); border-radius: 12px; }
     QGraphicsView#ScreeningPreview[activePreview="true"] { border: 1px solid #007aff; }
+    QToolButton#ScreeningFitButton {
+        background: rgba(24,24,28,40); border: 1px solid transparent;
+        border-radius: 7px; padding: 0; }
+    QToolButton#ScreeningFitButton:hover { background: rgba(24,24,28,120); }
+    QToolButton#ScreeningFitButton:pressed { background: rgba(24,24,28,160); }
+    QToolButton#ScreeningFitButton:focus { border-color: rgba(91,172,255,170); }
     QScrollArea { background: transparent; border: none; }
     QScrollBar:vertical { background: transparent; width: 10px; margin: 0; }
     QScrollBar:horizontal { background: transparent; height: 10px; margin: 0; }
@@ -150,6 +165,8 @@ def widget_stylesheet(dark=False):
     QSplitter::handle { background: rgba(255,255,255,65); }
     QStatusBar { background: rgba(255,255,255,120); color: #6e6e73; }
     QStatusBar::item { border: none; }
+    QWidget#ImageInfoOverlay { background: transparent; border: none; }
+    QWidget#ImageInfoOverlay QLabel { background: transparent; font-size: 10px; }
     QGroupBox { border: 1px solid rgba(255,255,255,210); border-radius: 10px; margin-top: 10px; background: rgba(255,255,255,100); }
     QGroupBox::title { subcontrol-origin: margin; left: 10px; color: #6e6e73; }
     QHeaderView::section { background: #efeff0; border: none; border-bottom: 1px solid #d9d9dc; padding: 4px; }
@@ -166,7 +183,8 @@ def _dark_widget_stylesheet():
     QWidget { color: #f5f5f7; selection-background-color: #355579; selection-color: #ffffff; }
     QMainWindow#MainWindow, QDialog { background: #242426; }
     QFrame#WorkbenchTitleBar { background: #303032; border-bottom-color: #48484a; }
-    QFrame#WorkbenchTitleBar QToolButton, QLabel#WindowTitle { color: #f5f5f7; }
+    QFrame#WorkbenchTitleBar QToolButton { color: #f5f5f7; }
+    QLabel#WorkbenchVersion { color: #98989d; }
     QLabel#WorkbenchTitle { color: #f5f5f7; }
     QLabel[glassRole="muted"] { color: #b7b7bd; }
     QFrame#WorkbenchHeader, QFrame[glassRole="commandBar"] {
@@ -182,6 +200,11 @@ def _dark_widget_stylesheet():
     QPushButton:pressed { background: #48484a; }
     QPushButton:default, QPushButton[glassRole="primary"] { background: #007aff; color: white; }
     QPushButton:disabled { background: rgba(70,70,74,100); color: #98989d; border-color: rgba(255,255,255,18); }
+    QToolButton#ScreeningImportButton { color: #b7b7bd; }
+    QToolButton#ScreeningImportButton:hover, QToolButton#ScreeningImportButton:pressed,
+    QToolButton#ScreeningImportButton[loadingState="complete"] {
+        background: rgba(91,172,255,22); color: #5bacff; }
+    QToolButton#ScreeningImportButton:disabled { color: #77777d; }
     QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox { background: rgba(48,48,50,230); color: #f5f5f7; border-color: rgba(255,255,255,36); }
     QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus { background: #3a3a3c; border-color: #5bacff; }
     QAbstractItemView, QTextEdit, QPlainTextEdit { background: rgba(40,40,42,240); color: #f5f5f7; border-color: rgba(255,255,255,25); }
@@ -252,6 +275,11 @@ def navigation_icon(kind, dark=False):
                 painter.drawRoundedRect(QtCore.QRectF(4, 4, 16, 16), 4, 4)
                 painter.drawLine(8, 16, 16, 8); painter.drawLine(8, 16, 12, 15)
                 painter.drawLine(8, 16, 9, 12); painter.drawLine(14, 8, 16, 10)
+            elif kind == 'shortcuts':
+                painter.drawRoundedRect(QtCore.QRectF(2, 5, 20, 14), 2.5, 2.5)
+                for x in (6, 10, 14, 18):
+                    for y in (9, 12): painter.drawPoint(x, y)
+                painter.drawLine(8, 16, 16, 16)
             else:
                 painter.drawRoundedRect(QtCore.QRectF(6, 6, 12, 12), 3, 3)
                 painter.drawRoundedRect(QtCore.QRectF(9, 9, 6, 6), 1, 1)
@@ -287,6 +315,7 @@ def apply_window_theme(window, dark=False):
     controller = window.model_development
     for kind in ('home', 'screening', 'annotation', 'development'):
         getattr(controller, kind + '_action').setIcon(navigation_icon(kind, dark))
+    controller.shortcut_button.setIcon(navigation_icon('shortcuts', dark))
     palette = window.palette()
     palette.setColor(QtGui.QPalette.Disabled, QtGui.QPalette.Text, QtGui.QColor('#86868b'))
     window.setPalette(palette)

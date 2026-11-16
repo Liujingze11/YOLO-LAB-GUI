@@ -2,7 +2,7 @@
 # @Author  : LG
 
 __author__ = "yatengLG"
-__version__ = "1.5.2"
+__version__ = "1.5.3"
 
 APP_NAME = "YOLO-BACKPROP"
 PROJECT_URL = "https://github.com/Liujingze11/YOLO-LAB-GUI"

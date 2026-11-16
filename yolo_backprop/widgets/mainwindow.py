@@ -1155,7 +1155,10 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.files_dock.setWidget(self.files_dock_widget)
 
         self.info_dock_widget = InfoDockWidget(mainwindow=self)
-        self.info_dock.setWidget(self.info_dock_widget)
+        self.info_dock.hide()
+        self.removeDockWidget(self.info_dock)
+        self.info_dock.toggleViewAction().setVisible(False)
+        self.info_dock.toggleViewAction().setEnabled(False)
 
         self.text_prompt_dock_widget = TextPromptDockWidget(mainwindow=self)
         self.text_prompt_dock.setWidget(self.text_prompt_dock_widget)
@@ -1180,6 +1183,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.view = AnnotationView(parent=self)
         self.view.setScene(self.scene)
         self.setCentralWidget(self.view)
+        self.info_dock_widget.attach_to_view(self.view)
 
         self.right_button_menu = RightButtonMenu(mainwindow=self)
         self.right_button_menu.addAction(self.actionEdit)
@@ -1512,20 +1516,8 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.show_image(self.current_index)
 
     def save_dir(self):
-        """Open label root."""
-        dir = QtWidgets.QFileDialog.getExistingDirectory(self)
-        if not dir:
-            return
-
-        self.label_root = dir
-        self.actionLabel_dir.setStatusTip("Label root: {}".format(self.label_root))
-        # load setting yaml
-        if os.path.exists(os.path.join(dir, "isat.yaml")):
-            self.config_file = os.path.join(dir, "isat.yaml")
-            self.reload_cfg()
-        # 刷新图片
-        if self.current_index is not None:
-            self.show_image(self.current_index)
+        """Copy external annotations into the current owned project."""
+        self.model_development.import_annotations()
 
     def save(self):
         """Save annotations to disk."""
@@ -1535,8 +1527,6 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         for polygon in self.polygons:
             object = polygon.to_object()
             self.current_label.objects.append(object)
-        self.current_label.note = self.info_dock_widget.lineEdit_note.text()
-
         self.plugin_manager_dialog.trigger_before_annotations_save()
 
         self.current_label.save_annotation()
@@ -1590,6 +1580,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.current_label = None
         self.load_finished = False
         self.saved = True
+        self.info_dock_widget.update_widget()
         if not -1 < index < len(self.files_list):
             return
         try:

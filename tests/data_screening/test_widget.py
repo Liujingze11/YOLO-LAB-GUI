@@ -57,27 +57,61 @@ class ScreeningWidgetTests(unittest.TestCase):
     def test_initial_state_has_one_import_entry_without_empty_work_panels(self):
         self.assertFalse(self.page.splitter.isVisible())
         self.assertTrue(self.page.empty_page.isVisible())
-        buttons = [b for b in self.page.findChildren(QtWidgets.QPushButton) if b.isVisible()]
-        self.assertEqual([b.text() for b in buttons], ['打开图片文件夹'])
+        buttons = [b for b in self.page.findChildren(QtWidgets.QAbstractButton) if b.isVisible()]
+        self.assertEqual([b.text() for b in buttons], ['导入'])
         self.assertFalse(self.page.trash_panel.isVisible())
         self.assertFalse(self.page.previous_button.isVisible())
         self.assertFalse(self.page.status.isVisible())
 
     def test_import_button_reveals_aligned_work_panels_and_image_position(self):
         self.assertTrue(hasattr(self.page, 'empty_open_button'), 'empty state offers import')
-        with patch.object(QtWidgets.QFileDialog, 'getExistingDirectory', return_value=str(self.root)):
+        with patch('yolo_backprop.data_screening.widget.ImportDialog.get_sources', return_value=[str(self.root)]):
             QtTest.QTest.mouseClick(self.page.empty_open_button, QtCore.Qt.LeftButton)
         self.wait(lambda: self.page.session is not None and not self.page.active_workers())
         self.assertFalse(self.page.empty_page.isVisible())
         self.assertTrue(self.page.splitter.isVisible())
         self.assertTrue(self.page.list_header.isAncestorOf(self.page.open_button))
         self.assertEqual(self.page.position_label.text(), '1 / 2')
-        self.assertEqual(self.page.grid.mapTo(self.page, QtCore.QPoint()).y(),
+        self.assertEqual(self.page.list_header.mapTo(self.page, QtCore.QPoint()).y(),
                          self.page.preview.mapTo(self.page, QtCore.QPoint()).y())
         self.assertFalse(self.page.grid.verticalScrollBar().isVisible())
         self.page.following_button.click()
         self.wait(lambda: not self.page.active_workers())
         self.assertEqual(self.page.position_label.text(), '2 / 2')
+
+    def test_import_button_loads_only_the_selected_images(self):
+        Image.new('RGB', (20, 20), 'green').save(self.root / 'unselected.png')
+        paths = [str(self.root / 'b.png'), str(self.root / 'a.png')]
+        with patch('yolo_backprop.data_screening.widget.ImportDialog.get_sources', return_value=paths):
+            QtTest.QTest.mouseClick(self.page.empty_open_button, QtCore.Qt.LeftButton)
+        self.wait(lambda: self.page.session is not None and not self.page.active_workers())
+        self.assertEqual([i.name for i in self.page.session.items], ['a.png', 'b.png'])
+        self.assertEqual(self.page.grid.count(), 2)
+        self.assertFalse((self.page.session.root / 'unselected.png').exists())
+        self.assertTrue(self.page.session.items[0].source.is_relative_to(self.page.workspace.root))
+        self.assertEqual(self.page.session.items[0].source.read_bytes(), (self.original_root / 'a.png').read_bytes())
+        self.assertEqual(self.page.images_label.text(), '图片 (2)')
+
+    def test_cancelled_file_picker_preserves_the_current_session(self):
+        self.load(); session = self.page.session
+        with patch('yolo_backprop.data_screening.widget.ImportDialog.get_sources', return_value=[]):
+            QtTest.QTest.mouseClick(self.page.open_button, QtCore.Qt.LeftButton)
+        self.app.processEvents()
+        self.assertIs(self.page.session, session)
+        self.assertFalse(self.page.active_workers())
+        self.assertTrue(self.page.open_button.isEnabled())
+
+    def test_file_import_respects_cancelled_unsaved_changes_prompt(self):
+        self.load(); session = self.page.session
+        session.remove([session.items[0]])
+        paths = [str(self.original_root / 'a.png')]
+        with patch('yolo_backprop.data_screening.widget.ImportDialog.get_sources', return_value=paths), \
+                patch.object(QtWidgets.QMessageBox, 'question', return_value=QtWidgets.QMessageBox.Cancel):
+            QtTest.QTest.mouseClick(self.page.open_button, QtCore.Qt.LeftButton)
+        self.app.processEvents()
+        self.assertIs(self.page.session, session)
+        self.assertFalse(self.page.active_workers())
+        self.assertEqual(len(session.trash), 1)
 
     def test_empty_import_card_accepts_a_folder_drop(self):
         self.assertTrue(hasattr(self.page, 'empty_page'), 'folder drop targets the import page')
@@ -94,16 +128,129 @@ class ScreeningWidgetTests(unittest.TestCase):
     def test_cancelled_initial_import_returns_to_enabled_import_entry(self):
         self.assertTrue(hasattr(self.page, 'empty_open_button'), 'empty state offers import')
         self.page.open_folder(str(self.root))
-        self.assertTrue(self.page.cancel_button.isVisible())
-        self.assertFalse(self.page.empty_open_button.isEnabled())
-        self.page.cancel_button.click()
+        indicator = self.page.loading_indicator
+        self.assertTrue(indicator.isVisible())
+        self.assertTrue(indicator.isEnabled())
+        QtTest.QTest.mouseMove(indicator, indicator.rect().center())
+        QtTest.QTest.mouseClick(indicator, QtCore.Qt.LeftButton)
         self.wait(lambda: not self.page.active_workers())
         self.assertIsNone(self.page.session)
         self.assertTrue(self.page.empty_page.isVisible())
         self.assertTrue(self.page.empty_open_button.isEnabled())
-        self.assertFalse(self.page.cancel_button.isVisible())
+        self.assertFalse(indicator.isVisible())
         self.load()
         self.assertTrue(self.page.splitter.isVisible())
+
+    def test_loading_count_replaces_the_image_total_inside_parentheses(self):
+        original_content = QtCore.QRect(self.page.content_stack.geometry())
+        self.page._set_busy(True); self.app.processEvents()
+        indicator = self.page.loading_indicator
+        self.assertTrue(indicator.isVisible())
+        self.assertTrue(self.page.list_header.isAncestorOf(indicator))
+        self.assertFalse(self.page.images_label.isVisible())
+        self.page._set_progress(1, 137)
+        self.assertEqual(indicator.text(), '图片 (1/137)')
+        self.assertFalse(self.page.findChildren(QtWidgets.QProgressBar))
+        self.assertFalse(self.page.task_bar.isVisible())
+        self.assertEqual(self.page.content_stack.geometry(), original_content)
+        self.assertEqual(self.page.open_button.text(), '导入')
+        self.page._set_busy(False); self.app.processEvents()
+        self.assertFalse(indicator.isVisible())
+
+    def test_final_count_becomes_100_percent_then_disappears(self):
+        from yolo_backprop.ui_theme import widget_stylesheet
+        self.page.setStyleSheet(widget_stylesheet())
+        self.load()
+        self.page._set_busy(True); self.app.processEvents()
+        indicator = self.page.loading_indicator
+        button = self.page.open_button
+        QtTest.QTest.mouseMove(self.page, QtCore.QPoint(1, 1))
+        self.page._set_progress(1, 137)
+        self.assertEqual(indicator.text(), '图片 (1/137)')
+        self.page._set_progress(2, 137)
+        self.assertEqual(indicator.text(), '图片 (2/137)')
+        self.page._set_progress(137, 137)
+        self.assertEqual(indicator.text(), '图片 (137/137)')
+        self.page._set_busy(False, completed=True); self.app.processEvents()
+        self.assertEqual(indicator.text(), '图片 (137/137)')
+        self.assertTrue(indicator.isVisible())
+        self.wait(lambda: indicator.text() == '图片 (100%)')
+        self.assertGreaterEqual(indicator.width(), indicator.fontMetrics().horizontalAdvance(indicator.text()))
+        self.wait(lambda: not indicator.isVisible())
+        self.assertEqual(self.page.images_label.text(), '图片 (2)')
+        self.assertTrue(self.page.images_label.isVisible())
+        self.assertTrue(button.isEnabled())
+
+    def test_count_cannot_regress_or_claim_completion_while_loading(self):
+        self.page._set_busy(True)
+        self.page._set_progress(70, 137)
+        self.page._set_progress(20, 137)
+        self.assertEqual(self.page.loading_indicator.text(), '图片 (70/137)')
+        self.page._set_progress(137, 137)
+        QtTest.QTest.qWait(250)
+        self.assertEqual(self.page.loading_indicator.text(), '图片 (137/137)')
+        self.assertTrue(self.page.loading_indicator.isVisible())
+        self.page._set_busy(False)
+
+    def test_a_new_load_cancels_the_previous_completion_timeout(self):
+        self.load()
+        self.page._set_busy(True)
+        self.page._set_progress(1, 137)
+        QtTest.QTest.qWait(1200)
+        self.assertTrue(self.page.loading_indicator.isVisible())
+        self.assertEqual(self.page.loading_indicator.text(), '图片 (1/137)')
+        self.page._set_busy(False)
+        self.assertFalse(self.page.loading_indicator.isVisible())
+
+    def test_real_import_reports_each_image_count(self):
+        from yolo_backprop.data_screening.workers import ScanWorker
+        worker = ScanWorker(str(self.root), self.page, self.page.workspace)
+        counts, thumbnails = [], []
+        worker.loading_progress.connect(lambda current, total: counts.append((current, total)))
+        worker.thumbnail.connect(lambda path, image: thumbnails.append(path))
+        worker.start()
+        self.wait(lambda: not worker.isRunning())
+        self.assertEqual(len(thumbnails), 2)
+        self.assertEqual(counts, [(1, 2), (2, 2)])
+        self.assertTrue(worker.succeeded)
+        self.load()
+        self.assertEqual(self.page.loading_indicator.text(), '图片 (2/2)')
+
+    def test_reopened_project_count_matches_image_header_while_trash_also_loads(self):
+        from yolo_backprop.data_screening.workers import ScanWorker
+        session = self.page.workspace.import_folder(self.root)
+        session.remove([session.items[-1]])
+        session.save_project()
+        worker = ScanWorker(str(session.project_root), self.page, self.page.workspace, project=True)
+        counts, thumbnails = [], []
+        worker.loading_progress.connect(lambda current, total: counts.append((current, total)))
+        worker.thumbnail.connect(lambda path, image: thumbnails.append(path))
+        worker.start()
+        self.wait(lambda: not worker.isRunning())
+        self.assertEqual(len(thumbnails), 2)
+        self.assertEqual(counts, [(1, 1)])
+        self.assertTrue(worker.succeeded)
+
+    def test_embedded_cancel_can_stop_an_import_from_the_keyboard(self):
+        self.page.open_folder(str(self.root))
+        indicator = self.page.loading_indicator
+        indicator.setFocus(QtCore.Qt.TabFocusReason)
+        QtTest.QTest.keyClick(indicator, QtCore.Qt.Key_Space)
+        self.wait(lambda: not self.page.active_workers())
+        self.assertIsNone(self.page.session)
+        self.assertFalse(indicator.isVisible())
+        self.assertTrue((self.original_root / 'a.png').is_file())
+
+    def test_loaded_page_keeps_its_bounds_and_summary_during_loading(self):
+        self.load()
+        self.assertTrue(self.page.status.isVisible())
+        original_bounds = QtCore.QRect(self.page.splitter.geometry())
+        original_summary = self.page.status.text()
+        self.page._set_busy(True); self.app.processEvents()
+        self.assertTrue(self.page.loading_indicator.isVisible())
+        self.assertEqual(self.page.splitter.geometry(), original_bounds)
+        self.assertEqual(self.page.status.text(), original_summary)
+        self.page._set_busy(False)
 
     def test_failed_initial_import_keeps_import_available(self):
         self.assertTrue(hasattr(self.page, 'empty_page'), 'empty state offers retry')

@@ -1,5 +1,6 @@
 """Native integration of annotation, screening and model development."""
 from PyQt5 import QtCore, QtGui, QtWidgets
+from yolo_backprop import __version__
 from yolo_backprop.ui_theme import navigation_icon, apply_window_theme
 from yolo_backprop.workbench import WorkbenchFrame
 from yolo_backprop.title_bar import WorkbenchTitleBar
@@ -18,6 +19,7 @@ class ModelDevelopmentController(QtCore.QObject):
         self._waiting_close = False
         self._dark = False
         self._shortcut_dialog = None
+        self._annotation_import_dialog = None
         self.stack = QtWidgets.QStackedWidget(mainwindow)
         self.annotation_view = self._create_annotation_workspace()
         self.stack.addWidget(self.annotation_view)
@@ -43,11 +45,26 @@ class ModelDevelopmentController(QtCore.QObject):
         self.annotation_action.triggered.connect(self.show_annotation)
         self.screening_action.triggered.connect(self.show_screening)
         self.development_action.triggered.connect(self.show_development)
+        self.shortcut_button = QtWidgets.QToolButton()
+        self.shortcut_button.setObjectName('WorkbenchShortcuts')
+        self.shortcut_button.setIcon(navigation_icon('shortcuts'))
+        self.shortcut_button.setIconSize(QtCore.QSize(20, 20))
+        self.shortcut_button.setFixedSize(24, 24)
+        self.shortcut_button.setFocusPolicy(QtCore.Qt.TabFocus)
         mainwindow.addToolBar(QtCore.Qt.LeftToolBarArea, self.navigation)
         self.title_bar = WorkbenchTitleBar(mainwindow)
         mainwindow.setMenuWidget(self.title_bar)
-        self.shortcut_button = self.title_bar.shortcut_button
         self.shortcut_button.clicked.connect(lambda: self.show_shortcuts())
+        self.footer = QtWidgets.QStatusBar(mainwindow)
+        self.footer.setObjectName('WorkbenchFooter')
+        self.footer.setSizeGripEnabled(False)
+        self.footer.setFixedHeight(30)
+        self.footer.setContentsMargins(8, 0, 12, 0)
+        self.footer.addWidget(self.shortcut_button)
+        self.version_label = QtWidgets.QLabel('v' + __version__)
+        self.version_label.setObjectName('WorkbenchVersion')
+        self.footer.addPermanentWidget(self.version_label)
+        mainwindow.setStatusBar(self.footer)
         mainwindow.installEventFilter(self)
         self.retranslate()
         self._close_timer = QtCore.QTimer(self)
@@ -82,6 +99,16 @@ class ModelDevelopmentController(QtCore.QObject):
         menu = window.menuWidget()
         menu.setParent(page)
         menu.setNativeMenuBar(False)
+        menu.removeAction(window.menuAbout.menuAction())
+        file_menu = window.menuFile
+        for action in (window.actionImages_dir, window.actionPrev_image, window.actionNext_image):
+            file_menu.removeAction(action)
+        previous = None
+        for action in list(file_menu.actions()):
+            if action.isSeparator() and (previous is None or previous.isSeparator()):
+                file_menu.removeAction(action)
+            else:
+                previous = action
         page.setMenuBar(menu)
         status = window.statusBar()
         status.setParent(page)
@@ -102,6 +129,11 @@ class ModelDevelopmentController(QtCore.QObject):
         self.annotation_action.setText('数据标注' if zh else 'Annotation')
         self.development_action.setText('模型开发' if zh else 'Model development')
         self.home_action.setText('返回首页' if zh else 'Home')
+        self.shortcut_button.setToolTip('快捷键设置' if zh else 'Keyboard shortcuts')
+        self.shortcut_button.setAccessibleName(self.shortcut_button.toolTip())
+        self.window.actionLabel_dir.setText('导入标注…' if zh else 'Import annotations…')
+        self.window.actionLabel_dir.setToolTip('导入 ISAT JSON 标注' if zh else 'Import ISAT JSON annotations')
+        self.window.actionLabel_dir.setStatusTip(self.window.actionLabel_dir.toolTip())
         if hasattr(self, 'workspace_home'): self._update_frame()
 
     def _update_frame(self, *_):
@@ -322,12 +354,80 @@ class ModelDevelopmentController(QtCore.QObject):
         w.current_index = 0
         w.saved = True
         w.actionImages_dir.setStatusTip('Image root: ' + str(images))
-        w.actionLabel_dir.setStatusTip('Label root: ' + str(labels))
+        w.actionLabel_dir.setStatusTip(w.actionLabel_dir.toolTip())
         w.files_dock_widget.update_widget()
         self._viewport = None
         self.show_annotation()
         w.show_image(0)
         return True
+
+    def import_annotations(self):
+        from pathlib import Path
+        from yolo_backprop.data_screening.workspace import Workspace, WorkspaceSettings, is_dirty
+        from yolo_backprop.widgets.annotation_import_dialog import AnnotationImportDialog
+        w = self.window
+        if self._annotation_import_dialog is not None:
+            self._annotation_import_dialog.raise_(); return
+        try:
+            storage = WorkspaceSettings().root
+            if not storage or not w.image_root or not w.label_root:
+                raise ValueError('请先在数据筛选中打开当前项目。')
+            root = Path(w.image_root).parent
+            if (Path(w.image_root) != root / 'images' or Path(w.label_root) != root / 'json'
+                    or root.parent != storage / 'projects'):
+                raise ValueError('请先将图片导入当前工作空间，再导入标注。')
+            Workspace(storage).open_project(root)
+        except (OSError, ValueError) as exc:
+            QtWidgets.QMessageBox.information(w, '导入标注', str(exc)); return
+        page = self.screening_widget
+        if page and page.active_workers():
+            QtWidgets.QMessageBox.information(w, '导入标注', '请等待数据筛选任务完成，再导入标注。'); return
+        if page and page.session and page.session.project_root == root and is_dirty(page.session):
+            QtWidgets.QMessageBox.information(w, '导入标注', '请先保存当前项目的筛选修改，再导入标注。'); return
+        dataset = getattr(getattr(self, '_dataset_dialog', None), 'worker', None)
+        if dataset is not None and dataset.isRunning():
+            QtWidgets.QMessageBox.information(w, '导入标注', '请等待训练数据准备完成，再导入标注。'); return
+        if not self._can_replace_annotation(False): return
+        source = QtWidgets.QFileDialog.getExistingDirectory(w, '选择标注文件夹（ISAT JSON）')
+        if not source: return
+        if not w.saved:
+            answer = QtWidgets.QMessageBox.question(w, '未保存的标注', '导入标注之前，是否保存当前修改？',
+                                                   QtWidgets.QMessageBox.Save | QtWidgets.QMessageBox.Cancel,
+                                                   QtWidgets.QMessageBox.Save)
+            if answer != QtWidgets.QMessageBox.Save: return
+            try: w.save()
+            except (OSError, ValueError) as exc:
+                QtWidgets.QMessageBox.warning(w, '无法保存标注', str(exc)); return
+            if not w.saved: return
+        dialog = AnnotationImportDialog(root, source, w.cfg.get('label', []), w)
+        dialog.imported.connect(self._annotations_imported)
+        dialog.finished.connect(self._annotation_import_finished)
+        self._annotation_import_dialog = dialog
+        dialog.show()
+
+    def _annotation_import_finished(self):
+        dialog, self._annotation_import_dialog = self._annotation_import_dialog, None
+        if dialog is not None: dialog.deleteLater()
+
+    def _annotations_imported(self, result):
+        from pathlib import Path
+        from yolo_backprop.data_screening.session import _stamp
+        w = self.window; root = Path(result['project_root'])
+        # Neither the source folder nor its settings become a save destination.
+        w.config_file = str(root / 'json' / 'isat.yaml')
+        w.reload_cfg()
+        transform = QtGui.QTransform(w.view.transform())
+        center = w.view.mapToScene(w.view.viewport().rect().center())
+        if w.current_index is not None:
+            w.show_image(w.current_index, zoomfit=False)
+            w.view.setTransform(transform); w.view.centerOn(center)
+        page = self.screening_widget
+        if page and page.session and page.session.project_root == root:
+            for item in page.session.items:
+                label = root / 'json' / (Path(item.name).stem + '.json')
+                item.annotation = label if label.exists() else None
+                item.annotation_stamp = _stamp(label) if item.annotation else None
+        self.annotation_view.statusBar().showMessage(f'已导入 {len(result["imported"])} 份标注', 4000)
 
     def show_annotation(self):
         self.navigation.show()
@@ -413,9 +513,9 @@ class ModelDevelopmentController(QtCore.QObject):
     def active_workers(self):
         workers = self.widget.active_workers() if self.widget else []
         if self.screening_widget: workers += self.screening_widget.active_workers()
-        dialog = getattr(self, '_dataset_dialog', None)
-        worker = getattr(dialog, 'worker', None)
-        if worker is not None and worker.isRunning(): workers.append(worker)
+        for dialog in (getattr(self, '_dataset_dialog', None), self._annotation_import_dialog):
+            worker = getattr(dialog, 'worker', None)
+            if worker is not None and worker.isRunning(): workers.append(worker)
         return workers
 
     def _gpu_task_running(self):

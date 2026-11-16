@@ -55,6 +55,26 @@ class ScreeningSession:
             candidates.extend(Path(directory, f) for f in sorted(files)
                               if not f.startswith('.') and Path(f).suffix.lower() in IMAGE_SUFFIXES
                               and not Path(directory, f).is_symlink())
+        return cls._scan_candidates(root, candidates, check_cancelled, progress)
+
+    @classmethod
+    def from_files(cls, paths, check_cancelled=lambda: None, progress=lambda *args: None):
+        candidates, seen = [], set()
+        for value in paths:
+            check_cancelled()
+            path = Path(value).expanduser()
+            if (path.is_symlink() or not path.is_file() or path.name.startswith('.')
+                    or path.suffix.lower() not in IMAGE_SUFFIXES):
+                raise ValueError('请选择存在的图片文件：' + str(path))
+            path = path.resolve()
+            if path not in seen:
+                seen.add(path); candidates.append(path)
+        if not candidates: raise ValueError('请选择至少一张图片')
+        root = Path(os.path.commonpath([str(path.parent) for path in candidates]))
+        return cls._scan_candidates(root, candidates, check_cancelled, progress)
+
+    @classmethod
+    def _scan_candidates(cls, root, candidates, check_cancelled, progress):
         items, skipped, used = [], [], set()
         for index, source in enumerate(candidates):
             check_cancelled()
@@ -75,8 +95,11 @@ class ScreeningSession:
                 counter += 1
             used.add(_key(stem))
             label = source.with_suffix('.json')
-            if not label.is_file() and root.name in ('images', '图片'):
-                label = root.parent / 'json' / source.relative_to(root).with_suffix('.json')
+            if not label.is_file():
+                image_root = root if root.name in ('images', '图片') else next(
+                    (parent for parent in source.parents if parent.name in ('images', '图片')), None)
+                if image_root is not None:
+                    label = image_root.parent / 'json' / source.relative_to(image_root).with_suffix('.json')
             if not label.is_file():
                 label = None
             items.append(ScreeningItem(source, stem + source.suffix, width, height, stamp,
@@ -117,7 +140,7 @@ class ScreeningSession:
         if destination.exists():
             raise ValueError('项目文件夹已存在，未覆盖任何内容，请另选位置')
         if not self.items:
-            raise ValueError('没有保留的图片，请先选择图片文件夹')
+            raise ValueError('没有保留的图片，请先导入有效图片')
         destination.parent.mkdir(parents=True, exist_ok=True)
         stage = Path(tempfile.mkdtemp(prefix='.' + destination.name + '-', dir=destination.parent))
         try:

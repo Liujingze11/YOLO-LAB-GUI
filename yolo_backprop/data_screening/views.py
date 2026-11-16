@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PyQt5 import QtCore, QtGui, QtWidgets
 
+from ..widgets.image_info_overlay import ImageInfoOverlay
 from .session import IMAGE_SUFFIXES
 
 
@@ -171,7 +172,7 @@ class FolderGrid(ThumbnailList):
         self.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded)
         self.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
         self.setToolTip('从空白处拖动框选；Ctrl+单击多选，Shift+单击连续选择；拖到回收站移除。')
-        self.empty_message = '将图片文件夹拖到这里\n或点击“打开图片文件夹”'
+        self.empty_message = '将图片文件夹拖到这里\n或点击“导入”选择图片或文件夹'
         self._layout_columns()
         self.enable_transfers()
 
@@ -346,6 +347,7 @@ class ImagePreview(QtWidgets.QGraphicsView):
         self.setAcceptDrops(True)
         self.setObjectName('ScreeningPreview')
         self.displayed_path = None
+        self.image_size = QtCore.QSize()
         self._fit = True
         self.allow_compare = False
         self._drop_hint = None
@@ -354,7 +356,21 @@ class ImagePreview(QtWidgets.QGraphicsView):
         self.resolve_drop = lambda mime, mode: mode
         self.decorate_mime = lambda mime, path: None
         self.empty_message = '拖入图片到这里'
-        self.setToolTip('拖到另一侧互换，拖回列表移出预览，拖入回收站移除；中键平移，滚轮缩放。')
+        # Viewport children move with scrolling; keep the overlay on the view.
+        self.fit_button = QtWidgets.QToolButton(self)
+        self.fit_button.setObjectName('ScreeningFitButton')
+        self.fit_button.setAccessibleName('适应窗口')
+        self.fit_button.setIcon(QtGui.QIcon(str(Path(__file__).parents[1] / 'ui' / 'theme' / 'fit-image.svg')))
+        self.fit_button.setIconSize(QtCore.QSize(16, 16))
+        self.fit_button.setFixedSize(28, 28)
+        self.fit_button.setCursor(QtCore.Qt.PointingHandCursor)
+        self.fit_button.setFocusPolicy(QtCore.Qt.TabFocus)
+        self.fit_button.clicked.connect(lambda: self.activated.emit())
+        self.fit_button.clicked.connect(self.fit_image)
+        self.fit_button.hide()
+        self.image_info = ImageInfoOverlay()
+        self.image_info.positioned.connect(self._position_fit_button)
+        self.image_info.attach_to_view(self)
 
     def _drop_mode(self, position):
         if self.allow_compare:
@@ -469,15 +485,18 @@ class ImagePreview(QtWidgets.QGraphicsView):
     def view_state(self):
         if not self.displayed_path: return None
         return (self.displayed_path, self.scene().items()[0].pixmap(), QtGui.QTransform(self.transform()),
-                self._fit, self.mapToScene(self.viewport().rect().center()))
+                self._fit, self.mapToScene(self.viewport().rect().center()), QtCore.QSize(self.image_size))
 
     def restore_view_state(self, state):
         if state is None:
             self.clear_image(); return
-        path, pixmap, transform, fit, center = state
+        path, pixmap, transform, fit, center, image_size = state
         self.scene().clear(); self.scene().addPixmap(pixmap)
         self.scene().setSceneRect(QtCore.QRectF(pixmap.rect()))
         self.displayed_path = path
+        self.image_size = image_size
+        self.image_info.set_image_info(Path(path).name, image_size.width(), image_size.height())
+        self.fit_button.show()
         self._fit = fit
         if fit: self.fit_image()
         else:
@@ -488,11 +507,18 @@ class ImagePreview(QtWidgets.QGraphicsView):
         self.scene().addPixmap(QtGui.QPixmap.fromImage(image))
         self.scene().setSceneRect(QtCore.QRectF(image.rect()))
         self.displayed_path = path
+        self.image_size = QtCore.QSize(int(image.text('source_width') or image.width()),
+                                      int(image.text('source_height') or image.height()))
+        self.image_info.set_image_info(Path(path).name, self.image_size.width(), self.image_size.height())
+        self.fit_button.show()
         self.fit_image()
 
     def clear_image(self):
         self.scene().clear()
         self.displayed_path = None
+        self.image_size = QtCore.QSize()
+        self.image_info.set_image_info()
+        self.fit_button.hide()
 
     def fit_image(self):
         self._fit = True
@@ -510,3 +536,10 @@ class ImagePreview(QtWidgets.QGraphicsView):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if self._fit: self.fit_image()
+        self._position_fit_button()
+
+    def _position_fit_button(self):
+        corner = self.viewport().geometry().adjusted(12, 12, -12, -12).topRight()
+        corner.setY(self.image_info.geometry().bottom() + 9)
+        self.fit_button.move(corner - self.fit_button.rect().topRight())
+        self.fit_button.raise_()

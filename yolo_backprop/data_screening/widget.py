@@ -10,7 +10,8 @@ from .views import (FolderGrid, FolderDropArea, ImagePreview, TrashStrip, ItemDr
                     dropped_folder, dropped_image, dropped_items, accept_copy, ITEMS_MIME)
 from .shortcuts import COMMANDS, ShortcutSettings, ShortcutDialog
 from .workspace import Workspace, WorkspaceSettings, is_dirty
-from .dialogs import TrashDialog
+from .dialogs import ImportDialog, TrashDialog
+from .controls import TaskIndicator
 
 
 class DataScreeningWidget(QtWidgets.QWidget):
@@ -56,12 +57,8 @@ class DataScreeningWidget(QtWidgets.QWidget):
         self._layout_initialized = False
         self._trash_count = 0
         self._transfer_token = uuid4().hex
-        self.open_button = QtWidgets.QPushButton('打开图片文件夹')
-        self.cancel_button = QtWidgets.QPushButton('取消任务')
+        self.open_button = self._make_import_button()
         self.configure_shortcuts = None
-        self.cancel_button.setVisible(False)
-        self.open_button.clicked.connect(self._choose_folder)
-        self.cancel_button.clicked.connect(self.stop_workers)
         self.grid = FolderGrid()
         self.grid.folder_dropped.connect(self.open_folder)
         self.grid.drag_anchor_requested.connect(self._remember_drag_anchor)
@@ -79,8 +76,6 @@ class DataScreeningWidget(QtWidgets.QWidget):
         self.comparison_preview = ImagePreview()
         self._active_preview = self.preview
         self.comparison_preview.empty_message = '拖入另一张图片进行对比'
-        self.preview_label = QtWidgets.QLabel('选择图片查看大图')
-        self.comparison_label = QtWidgets.QLabel('对比图片')
         for view in (self.preview, self.comparison_preview):
             view.resolve_drop = lambda mime, mode, target=view: self._preview_drop_mode(target, mime, mode)
             view.decorate_mime = self._decorate_preview_mime
@@ -89,8 +84,8 @@ class DataScreeningWidget(QtWidgets.QWidget):
             view.folder_dropped.connect(self.open_folder)
             view.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
             view.customContextMenuRequested.connect(lambda position, target=view: self._preview_context_menu(target, position))
-        self.primary_panel = self._make_preview_panel(self.preview, self.preview_label)
-        self.comparison_panel = self._make_preview_panel(self.comparison_preview, self.comparison_label)
+        self.primary_panel = self._make_preview_panel(self.preview)
+        self.comparison_panel = self._make_preview_panel(self.comparison_preview)
         self.comparison_panel.hide()
         preview_columns = QtWidgets.QWidget()
         columns_layout = QtWidgets.QHBoxLayout(preview_columns)
@@ -98,8 +93,6 @@ class DataScreeningWidget(QtWidgets.QWidget):
         columns_layout.setSpacing(8)
         columns_layout.addWidget(self.primary_panel, 1)
         columns_layout.addWidget(self.comparison_panel, 1)
-        self.fit_button = QtWidgets.QPushButton('适应窗口')
-        self.fit_button.clicked.connect(lambda: self.command_actions['fit'].trigger())
         self.previous_button = QtWidgets.QPushButton('上一张')
         self.previous_button.clicked.connect(lambda: self.command_actions['previous'].trigger())
         self.following_button = QtWidgets.QPushButton('下一张')
@@ -117,7 +110,6 @@ class DataScreeningWidget(QtWidgets.QWidget):
         preview_tools.addWidget(self.position_label)
         preview_tools.addWidget(self.following_button)
         preview_tools.addStretch()
-        preview_tools.addWidget(self.fit_button)
         right = QtWidgets.QWidget(); right_layout = QtWidgets.QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0); right_layout.setSpacing(8)
         right_layout.addWidget(preview_columns, 1)
@@ -133,7 +125,11 @@ class DataScreeningWidget(QtWidgets.QWidget):
         header = QtWidgets.QHBoxLayout(self.list_header)
         header.setContentsMargins(4, 0, 0, 0); header.setSpacing(8)
         self.images_label = QtWidgets.QLabel('图片 (0)')
-        header.addWidget(self.images_label); header.addStretch(); header.addWidget(self.open_button)
+        self.loading_indicator = TaskIndicator(self.list_header)
+        self.loading_indicator.clicked.connect(self.stop_workers)
+        self.loading_indicator.active_changed.connect(self.images_label.setHidden)
+        header.addWidget(self.images_label); header.addWidget(self.loading_indicator)
+        header.addStretch(); header.addWidget(self.open_button)
         left_layout.addWidget(self.list_header)
         left_layout.addWidget(self.grid, 1)
         self.trash_panel = self._create_trash_panel()
@@ -142,10 +138,8 @@ class DataScreeningWidget(QtWidgets.QWidget):
         self.splitter.setStretchFactor(0, 1); self.splitter.setStretchFactor(1, 1)
         self.status = QtWidgets.QLabel()
         self.status.hide()
-        for label in (self.status, self.preview_label, self.comparison_label):
-            label.setProperty('glassRole', 'muted')
+        self.status.setProperty('glassRole', 'muted')
         self.status.setWordWrap(True)
-        self.progress = QtWidgets.QProgressBar(); self.progress.hide()
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(10)
         self.content_stack = QtWidgets.QStackedWidget()
@@ -155,9 +149,9 @@ class DataScreeningWidget(QtWidgets.QWidget):
         self.task_bar = QtWidgets.QWidget()
         task_layout = QtWidgets.QHBoxLayout(self.task_bar)
         task_layout.setContentsMargins(0, 0, 0, 0)
-        task_layout.addWidget(self.status, 1); task_layout.addWidget(self.cancel_button)
+        task_layout.addWidget(self.status, 1)
         layout.addWidget(self.content_stack, 1)
-        layout.addWidget(self.progress); layout.addWidget(self.task_bar)
+        layout.addWidget(self.task_bar)
         self.shortcut_settings = ShortcutSettings()
         self.command_actions = {}
         callbacks = {'rename': self._rename_selected, 'remove': self._remove_selected,
@@ -177,6 +171,15 @@ class DataScreeningWidget(QtWidgets.QWidget):
         self._apply_shortcuts(self.shortcut_settings.bindings)
         self._update_actions()
 
+    def _make_import_button(self):
+        button = QtWidgets.QToolButton()
+        button.setObjectName('ScreeningImportButton')
+        button.setText('导入')
+        button.setAccessibleName('导入图片文件或文件夹')
+        button.clicked.connect(self._choose_source)
+        button.setFixedHeight(28)
+        return button
+
     def _create_empty_page(self):
         page = FolderDropArea()
         page.setObjectName('ScreeningEmptyState')
@@ -193,11 +196,7 @@ class DataScreeningWidget(QtWidgets.QWidget):
         icon = QtWidgets.QLabel()
         icon.setPixmap(self.style().standardIcon(QtWidgets.QStyle.SP_DirIcon).pixmap(56, 56))
         icon.setAlignment(QtCore.Qt.AlignCenter)
-        self.empty_open_button = QtWidgets.QPushButton('打开图片文件夹')
-        self.empty_open_button.setObjectName('ScreeningImportButton')
-        self.empty_open_button.setProperty('glassRole', 'primary')
-        self.empty_open_button.setFixedSize(184, 42)
-        self.empty_open_button.clicked.connect(self._choose_folder)
+        self.empty_open_button = self._make_import_button()
         hint = QtWidgets.QLabel('或拖入文件夹')
         hint.setProperty('glassRole', 'muted')
         hint.setAlignment(QtCore.Qt.AlignCenter)
@@ -247,14 +246,14 @@ class DataScreeningWidget(QtWidgets.QWidget):
 
     def _sync_layout_state(self):
         loaded = self.session is not None
-        self.content_stack.setCurrentWidget(self.splitter if loaded else self.empty_page)
-        if loaded and not self._layout_initialized:
+        self.content_stack.setCurrentWidget(self.splitter if loaded or self._busy else self.empty_page)
+        if (loaded or self._busy) and not self._layout_initialized:
             width = self.content_stack.width()
             self.splitter.setSizes([int(width * .3), int(width * .7)])
             self._layout_initialized = True
-        self.empty_page.setEnabled(not self._busy)
-        self.task_bar.setVisible(self._busy or bool(self.status.text()))
-        self.images_label.setText(f'图片 ({self.grid.count()})')
+        self.status.setVisible(bool(self.status.text()))
+        self.task_bar.setVisible(bool(self.status.text()))
+        self.images_label.setText('图片' if self._busy and not loaded else f'图片 ({self.grid.count()})')
         trash_count = len(self.session.trash) if loaded else 0
         self.trash_label.setText(f'回收站 ({trash_count})')
         if not trash_count:
@@ -265,9 +264,11 @@ class DataScreeningWidget(QtWidgets.QWidget):
         self.trash_toggle.setEnabled(bool(trash_count))
         self._toggle_trash(self.trash_toggle.isChecked())
         self.grid.empty_message = ('没有保留的图片\n可从下方回收站恢复' if trash_count else
-                                   '文件夹中没有可筛选的图片\n可重新打开图片文件夹')
+                                   '没有可筛选的图片\n可重新导入图片')
         self.preview.empty_message = ('从左侧选择图片查看大图' if self.grid.count() else
                                       '没有可预览的图片')
+        if self._busy and not self.grid.count(): self.grid.empty_message = ''
+        if self._busy and not self.preview.displayed_path: self.preview.empty_message = ''
         self.grid.viewport().update(); self.preview.viewport().update()
         self._update_position()
 
@@ -383,19 +384,15 @@ class DataScreeningWidget(QtWidgets.QWidget):
             if self.save_screening(): self._after_save_callback = continuation
         return False
 
-    def _make_preview_panel(self, view, label):
+    def _make_preview_panel(self, view):
         panel = QtWidgets.QWidget()
         layout = QtWidgets.QVBoxLayout(panel)
         layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(8)
-        label.setWordWrap(True)
-        label.setFixedHeight(48)
-        label.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Fixed)
-        layout.addWidget(label); layout.addWidget(view, 1)
+        layout.addWidget(view, 1)
         return panel
 
     def _apply_shortcuts(self, bindings):
-        buttons = {'previous': self.previous_button, 'next': self.following_button,
-                   'fit': self.fit_button}
+        buttons = {'previous': self.previous_button, 'next': self.following_button}
         for key, action in self.command_actions.items():
             action.setShortcut(QtGui.QKeySequence(bindings[key]))
             key_text = action.shortcut().toString(QtGui.QKeySequence.NativeText)
@@ -442,22 +439,30 @@ class DataScreeningWidget(QtWidgets.QWidget):
         else:
             event.ignore()
 
-    def _choose_folder(self):
-        root = QtWidgets.QFileDialog.getExistingDirectory(self, '选择图片文件夹')
-        if root: self.open_folder(root)
+    def _choose_source(self):
+        if self._busy: return
+        paths = ImportDialog.get_sources(self)
+        if len(paths) == 1 and Path(paths[0]).is_dir(): self.open_folder(paths[0])
+        elif paths: self.open_files(paths)
 
     def open_folder(self, root, project=False):
+        self._open_source(root, project)
+
+    def open_files(self, paths):
+        paths = list(paths)
+        if paths: self._open_source(None, files=paths)
+
+    def _open_source(self, root, project=False, files=None):
         if self._busy: return
         if not self.workspace and not self.choose_workspace(): return
-        if not self.confirm_leave(lambda: self.open_folder(root, project)): return
+        if not self.confirm_leave(lambda: self._open_source(root, project, files)): return
         self._cancelled = False
         self._set_busy(True)
-        self.status.setText('正在打开项目…' if project else '正在将图片和已有标注复制到工作空间…')
-        worker = ScanWorker(root, self, self.workspace, project)
+        worker = ScanWorker(root, self, self.workspace, project, files=files)
         self._scan_worker = worker
         worker.loaded.connect(self._loaded)
         worker.thumbnail.connect(self._thumbnail)
-        worker.progress.connect(self._progress)
+        worker.loading_progress.connect(self._set_progress)
         worker.failed.connect(self._error)
         worker.finished.connect(lambda: self._work_finished(worker))
         worker.start()
@@ -586,16 +591,17 @@ class DataScreeningWidget(QtWidgets.QWidget):
         self._update_actions()
 
     def _refresh_preview_labels(self):
-        for path, label, view in ((self._preview_requested, self.preview_label, self.preview),
-                                  (self._comparison_requested, self.comparison_label, self.comparison_preview)):
+        for view in (self.preview, self.comparison_preview):
+            path = view.displayed_path
+            if not path:
+                view.image_info.set_image_info()
+                continue
             row = self._rows.get(path)
             asset = row.data(QtCore.Qt.UserRole) if row else None
-            name = asset.name if asset else Path(path).name if path else '选择图片查看大图'
-            size = f'{asset.width} × {asset.height}' if asset else ''
-            if not size and view.displayed_path == path and path:
-                size = f'{int(view.sceneRect().width())} × {int(view.sceneRect().height())}'
-            label.setText(name + ('   ·   ' + size if size else ''))
-            label.setToolTip(path or '')
+            name = asset.name if asset else Path(path).name
+            width = asset.width if asset else view.image_size.width()
+            height = asset.height if asset else view.image_size.height()
+            view.image_info.set_image_info(name, width, height)
         self._update_position()
 
     def _remember_drag_anchor(self):
@@ -643,7 +649,6 @@ class DataScreeningWidget(QtWidgets.QWidget):
         self.preview.allow_compare = False
         self.comparison_panel.show()
         self._activate_preview(self._active_preview)
-        self.comparison_label.setText('拖入图片加入对比')
         self._update_actions()
 
     def compare_with(self, path, on_left=False):
@@ -821,11 +826,10 @@ class DataScreeningWidget(QtWidgets.QWidget):
     def _start_save(self, purge=False):
         self._cancelled = False
         self._set_busy(True)
-        self.status.setText('正在清理回收站副本…' if purge else '正在保存筛选项目…')
         worker = SaveWorker(self.session, self.category_provider(), self, purge)
         self._export_worker = worker
         worker.failed.connect(self._error)
-        worker.progress.connect(self._progress)
+        worker.progress.connect(self._set_progress)
         worker.finished.connect(lambda: self._work_finished(worker))
         worker.start()
 
@@ -858,26 +862,25 @@ class DataScreeningWidget(QtWidgets.QWidget):
         continuation, self._after_save_callback = self._after_save_callback, None
         if continuation: QtCore.QTimer.singleShot(0, continuation)
 
-    def _set_busy(self, busy):
+    def _set_busy(self, busy, completed=False):
         self._busy = busy
-        self.open_button.setEnabled(not busy)
-        self.cancel_button.setVisible(busy)
-        self.progress.setVisible(busy)
-        if busy:
-            self.progress.setRange(0, 0)
-            self.status.show()
+        self.loading_indicator.set_busy(busy, completed)
+        for button in (self.open_button, self.empty_open_button):
+            button.setEnabled(not busy)
+            button.setProperty('loadingState', 'busy' if busy else 'complete' if completed else 'idle')
+            button.style().unpolish(button); button.style().polish(button)
+            button.update()
         self._update_actions()
 
-    def _progress(self, current, total, name):
-        self.progress.setRange(0, max(1, total)); self.progress.setValue(current)
+    def _set_progress(self, current, total, name=''):
+        self.loading_indicator.set_progress(current, total)
 
     def _work_finished(self, worker):
         if self._scan_worker is worker: self._scan_worker = None
         if self._export_worker is worker: self._export_worker = None
         worker.deleteLater()
-        self._set_busy(False)
+        self._set_busy(False, completed=worker.succeeded and not self._cancelled)
         self._summary()
-        if self._cancelled and self.session is None: self.status.setText('任务已取消，可以重新拖入图片文件夹。')
         if isinstance(worker, SaveWorker): self._finish_saved(worker)
 
     def _summary(self):
@@ -888,6 +891,7 @@ class DataScreeningWidget(QtWidgets.QWidget):
             if is_dirty(self.session): message += '（有未保存的筛选修改）'
             if self._last_project: message += '\n项目：' + self._last_project['project_root']
             self.status.setText(message)
+            self._sync_layout_state()
 
     def _error(self, message):
         if not self._cancelled:
@@ -911,7 +915,6 @@ class DataScreeningWidget(QtWidgets.QWidget):
                    'exit_compare': self._comparison_open, 'select_all': has_items}
         for key, value in enabled.items(): self.command_actions[key].setEnabled(value)
         self.previous_button.setEnabled(previous); self.following_button.setEnabled(following)
-        self.fit_button.setEnabled(enabled['fit'])
         self.settings_action.setEnabled(not self._busy)
 
     def active_workers(self):

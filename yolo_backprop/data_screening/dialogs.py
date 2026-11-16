@@ -1,5 +1,34 @@
-"""Native dialog for reversible screening trash."""
+"""Qt dialogs for choosing import sources and restoring screening trash."""
+from pathlib import Path
 from PyQt5 import QtCore, QtWidgets
+
+from .session import IMAGE_SUFFIXES
+
+
+class ImportDialog(QtWidgets.QFileDialog):
+    """One file browser accepting either image files or one selected folder."""
+    def __init__(self, parent=None):
+        super().__init__(parent, '导入图片或文件夹')
+        self.setOption(self.DontUseNativeDialog)
+        self.setFileMode(self.ExistingFiles)
+        self.setAcceptMode(self.AcceptOpen)
+        self.setNameFilter('图片 (' + ' '.join('*' + suffix for suffix in sorted(IMAGE_SUFFIXES)) + ')')
+        self.setLabelText(self.Accept, '导入')
+
+    def accept(self):
+        paths = self.selectedFiles()
+        if len(paths) == 1 and Path(paths[0]).is_dir():
+            QtWidgets.QDialog.accept(self)
+        else:
+            super().accept()
+
+    @classmethod
+    def get_sources(cls, parent=None):
+        dialog = cls(parent)
+        try:
+            return dialog.selectedFiles() if dialog.exec_() == QtWidgets.QDialog.Accepted else []
+        finally:
+            dialog.deleteLater()
 
 
 class TrashDialog(QtWidgets.QDialog):

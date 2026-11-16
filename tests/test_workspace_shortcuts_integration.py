@@ -43,10 +43,12 @@ class UnifiedShortcutsIntegrationTests(unittest.TestCase):
 
     def test_global_entry_is_visible_on_home_and_every_workspace(self):
         c = self.controller
-        self.assertIsNotNone(self.window.menuWidget(), 'global commands belong to the custom title bar')
-        self.assertIs(c.shortcut_button.parent(), self.window.menuWidget())
+        self.assertTrue(c.footer.isAncestorOf(c.shortcut_button))
+        self.assertFalse(c.title_bar.isAncestorOf(c.shortcut_button))
         self.assertTrue(c.shortcut_button.isVisible())
         before = c.shortcut_button.mapTo(self.window, QtCore.QPoint())
+        self.assertGreater(before.y(), self.window.height() * .8)
+        self.assertFalse(c.shortcut_button.icon().isNull())
         for switch in (c.show_screening, c.show_annotation, c.show_development, c.workspace_home.show_home):
             switch()
             self.app.processEvents()

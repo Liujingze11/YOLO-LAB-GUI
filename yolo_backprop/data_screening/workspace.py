@@ -116,7 +116,17 @@ class Workspace:
         if root.is_relative_to(self.root) or self.root.is_relative_to(root):
             raise ValueError('图片源目录与工作空间不能互相包含，请选择独立的工作空间')
         source = ScreeningSession.scan(root, check_cancelled, progress)
-        base = root.name + '_筛选'; destination = self.project_dir / base; counter = 2
+        return self._import_session(source, check_cancelled, progress)
+
+    def import_files(self, paths, check_cancelled=lambda: None, progress=lambda *args: None):
+        paths = list(paths)
+        if any(Path(path).expanduser().resolve().is_relative_to(self.root) for path in paths):
+            raise ValueError('请选择工作空间以外的原始图片')
+        source = ScreeningSession.from_files(paths, check_cancelled, progress)
+        return self._import_session(source, check_cancelled, progress)
+
+    def _import_session(self, source, check_cancelled, progress):
+        base = (source.root.name or '图片') + '_筛选'; destination = self.project_dir / base; counter = 2
         while destination.exists():
             destination = self.project_dir / (base + '_' + str(counter)); counter += 1
         created = False
@@ -125,7 +135,7 @@ class Workspace:
             created = True
             session = ScreeningSession.scan(destination / 'images', check_cancelled)
             session.skipped = source.skipped
-            document = {'version': 1, 'id': uuid.uuid4().hex, 'source_root': str(root), 'entries': []}
+            document = {'version': 1, 'id': uuid.uuid4().hex, 'source_root': str(source.root), 'entries': []}
             for item in session.items:
                 item.record_id = uuid.uuid4().hex
                 document['entries'].append({'id': item.record_id, 'name': item.name, 'width': item.width,

@@ -34,6 +34,33 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(len(session.skipped), 1)
         self.assertTrue(all((i.width, i.height) == (80, 60) for i in session.items))
 
+    def test_file_selection_excludes_neighbours_and_deduplicates_paths_and_names(self):
+        from yolo_backprop.data_screening.session import ScreeningSession
+        a = self.image('a.jpg'); other = self.image('sub/A.png')
+        self.image('unselected.png')
+        session = ScreeningSession.from_files([a, a, other])
+        self.assertEqual([i.source for i in session.items], [a, other])
+        self.assertEqual([i.name for i in session.items], ['a.jpg', 'A_2.png'])
+        self.assertEqual(session.root, self.root)
+
+    def test_file_selection_finds_sibling_json_annotations(self):
+        from yolo_backprop.data_screening.session import ScreeningSession
+        image = self.image('images/sub/a.png')
+        label = self.root / 'json/sub/a.json'; label.parent.mkdir(parents=True)
+        label.write_text('{}')
+        session = ScreeningSession.from_files([image])
+        self.assertEqual(session.items[0].annotation, label)
+
+    def test_file_selection_rejects_empty_missing_and_nonimage_sources(self):
+        from yolo_backprop.data_screening.session import ScreeningSession
+        notes = self.root / 'notes.txt'; notes.write_text('not an image')
+        image = self.image('a.png')
+        hidden = self.image('.hidden.png')
+        link = self.root / 'link.png'; link.symlink_to(image)
+        for paths in ([], [self.root / 'missing.png'], [notes], [self.root], [link], [hidden]):
+            with self.subTest(paths=paths), self.assertRaises(ValueError):
+                ScreeningSession.from_files(paths)
+
     def test_remove_and_rename_only_change_screening_records(self):
         a = self.image('a.png'); b = self.image('b.jpg')
         before = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in (a, b)}

@@ -42,31 +42,19 @@ class TitleBarTests(unittest.TestCase):
         self.app.sendEvent(widget, event)
         self.app.processEvents()
 
-    def test_title_and_buttons_share_one_row_and_long_names_do_not_cover_controls(self):
-        self.window.setWindowTitle('你好 · YOLO-BACKPROP')
-        self.app.processEvents()
-        self.assertTrue(self.window.windowFlags() & QtCore.Qt.FramelessWindowHint)
-        self.assertEqual(self.bar.title.text(), '你好 · YOLO-BACKPROP')
-        for button in (self.bar.shortcut_button, self.bar.minimize_button,
-                       self.bar.maximize_button, self.bar.close_button):
-            self.assertLessEqual(abs(button.geometry().center().y() - self.bar.title.geometry().center().y()), 1)
-            self.assertFalse(button.geometry().intersects(self.bar.title.geometry()))
-        self.assertLessEqual(abs(self.bar.title.geometry().center().x() - self.bar.rect().center().x()), 1)
+    def test_title_bar_shows_only_window_controls_and_preserves_desktop_title(self):
         name = '<项目>很长的中文项目名称' * 30
         self.window.setWindowTitle(name)
         self.window.resize(400, 300)
         self.app.processEvents()
-        self.assertNotEqual(self.bar.title.text(), name)
-        self.assertIn('…', self.bar.title.text())
-        self.assertEqual(self.bar.title.toolTip(), name)
-        self.assertLessEqual(self.bar.title.fontMetrics().horizontalAdvance(self.bar.title.text()), self.bar.title.width())
-        position = self.bar.title.geometry().center()
-        target = self.window.childAt(self.bar.mapTo(self.window, position))
-        local = target.mapFromGlobal(self.bar.mapToGlobal(position))
-        help_event = QtGui.QHelpEvent(QtCore.QEvent.ToolTip, local, target.mapToGlobal(local))
-        self.app.sendEvent(target, help_event)
-        self.addCleanup(QtWidgets.QToolTip.hideText)
-        self.assertEqual(QtWidgets.QToolTip.text(), name, 'hovering the elided title reveals the full name')
+        self.assertTrue(self.window.windowFlags() & QtCore.Qt.FramelessWindowHint)
+        self.assertEqual(self.window.windowTitle(), name)
+        self.assertFalse([label for label in self.bar.findChildren(QtWidgets.QLabel) if label.isVisible()])
+        buttons = [button for button in self.bar.findChildren(QtWidgets.QToolButton) if button.isVisible()]
+        self.assertEqual(buttons, [self.bar.minimize_button, self.bar.maximize_button, self.bar.close_button])
+        for button in buttons:
+            self.assertTrue(self.bar.rect().contains(button.geometry()))
+            self.assertLessEqual(abs(button.geometry().center().y() - self.bar.rect().center().y()), 1)
 
     def test_window_buttons_double_click_and_close_guard(self):
         self.bar.maximize_button.click()
@@ -161,7 +149,6 @@ class TitleBarTests(unittest.TestCase):
         from yolo_backprop.ui_theme import widget_stylesheet
         self.window.setStyleSheet(widget_stylesheet(True))
         self.app.processEvents()
-        self.assertGreater(self.bar.title.palette().color(QtGui.QPalette.WindowText).lightness(), 180)
         for button in (self.bar.minimize_button, self.bar.maximize_button, self.bar.close_button):
             self.assertGreater(button.palette().color(QtGui.QPalette.ButtonText).lightness(), 180)
             self.assertTrue(button.accessibleName())
