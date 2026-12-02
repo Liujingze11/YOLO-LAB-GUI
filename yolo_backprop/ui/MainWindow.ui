@@ -104,16 +104,8 @@
     <property name="title">
      <string>View</string>
     </property>
-    <addaction name="separator"/>
     <addaction name="actionPrev_group"/>
     <addaction name="actionNext_group"/>
-    <addaction name="actionVisible"/>
-    <addaction name="separator"/>
-    <addaction name="actionBit_map"/>
-    <addaction name="separator"/>
-    <addaction name="actionZoom_in"/>
-    <addaction name="actionZoom_out"/>
-    <addaction name="actionFit_window"/>
     <addaction name="separator"/>
     <addaction name="actionScene_shot"/>
     <addaction name="actionWindow_shot"/>
@@ -390,6 +382,9 @@
    <property name="text">
     <string>Zoom in</string>
    </property>
+   <property name="toolTip">
+    <string>Zoom in</string>
+   </property>
    <property name="statusTip">
     <string>Zoom in.</string>
    </property>
@@ -400,6 +395,9 @@
      <normaloff>:/icon/icons/缩小_zoom-out.svg</normaloff>:/icon/icons/缩小_zoom-out.svg</iconset>
    </property>
    <property name="text">
+    <string>Zoom out</string>
+   </property>
+   <property name="toolTip">
     <string>Zoom out</string>
    </property>
    <property name="statusTip">
@@ -471,6 +469,9 @@
    <property name="text">
     <string>Save</string>
    </property>
+   <property name="toolTip">
+    <string>Save annotation</string>
+   </property>
    <property name="statusTip">
     <string>Save annotation.</string>
    </property>
@@ -541,7 +542,7 @@
     <string>Segment anything point</string>
    </property>
    <property name="toolTip">
-    <string>Segment anything point</string>
+    <string>Segment with point prompts</string>
    </property>
    <property name="statusTip">
     <string>Quick annotate using Segment anything.</string>
@@ -581,6 +582,9 @@
    </property>
    <property name="text">
     <string>Bit map</string>
+   </property>
+   <property name="toolTip">
+    <string>Switch display: annotation / semantic / instance</string>
    </property>
    <property name="statusTip">
     <string>Show instance or segmeent state.</string>
@@ -658,7 +662,7 @@
     <string>Backspace</string>
    </property>
    <property name="toolTip">
-    <string>Backspace</string>
+    <string>Undo the last annotation point</string>
    </property>
    <property name="statusTip">
     <string>Backspace.</string>
@@ -730,7 +734,7 @@
     <string>Visible</string>
    </property>
    <property name="toolTip">
-    <string>Visible</string>
+    <string>Show / hide annotations</string>
    </property>
    <property name="statusTip">
     <string>Visible.</string>
@@ -801,6 +805,9 @@
    <property name="text">
     <string>Copy</string>
    </property>
+   <property name="toolTip">
+    <string>Copy selected polygon</string>
+   </property>
    <property name="shortcut">
     <string>Ctrl+C</string>
    </property>
@@ -812,6 +819,9 @@
    </property>
    <property name="text">
     <string>Union</string>
+   </property>
+   <property name="toolTip">
+    <string>Select two polygons from the canvas and calculate their union. </string>
    </property>
    <property name="statusTip">
     <string>Select two polygons from the canvas and calculate their union. </string>
@@ -828,6 +838,9 @@
    <property name="text">
     <string>Subtract</string>
    </property>
+   <property name="toolTip">
+    <string>Select two polygons from the canvas and calculate their subtract. </string>
+   </property>
    <property name="statusTip">
     <string>Select two polygons from the canvas and calculate their subtract. </string>
    </property>
@@ -842,6 +855,9 @@
    </property>
    <property name="text">
     <string>Intersect</string>
+   </property>
+   <property name="toolTip">
+    <string>Select two polygons from the canvas and calculate their intersect. </string>
    </property>
    <property name="statusTip">
     <string>Select two polygons from the canvas and calculate their intersect. </string>
@@ -858,6 +874,9 @@
    <property name="text">
     <string>Exclude</string>
    </property>
+   <property name="toolTip">
+    <string>Select two polygons from the canvas and calculate their exclude. </string>
+   </property>
    <property name="statusTip">
     <string>Select two polygons from the canvas and calculate their exclude. </string>
    </property>
@@ -873,6 +892,9 @@
    <property name="text">
     <string>Video segment</string>
    </property>
+   <property name="toolTip">
+    <string>Video segment full frames.(only support sam2 model)</string>
+   </property>
    <property name="statusTip">
     <string>Video segment full frames.(only support sam2 model)</string>
    </property>
@@ -885,6 +907,9 @@
    <property name="text">
     <string>Video segment once</string>
    </property>
+   <property name="toolTip">
+    <string>Video segment the next frame.(only support sam2 model)</string>
+   </property>
    <property name="statusTip">
     <string>Video segment the next frame.(only support sam2 model)</string>
    </property>
@@ -896,6 +921,9 @@
    </property>
    <property name="text">
     <string>Video segment five times</string>
+   </property>
+   <property name="toolTip">
+    <string>Video segment next five frames.(only support sam2 model)</string>
    </property>
    <property name="statusTip">
     <string>Video segment next five frames.(only support sam2 model)</string>
@@ -917,6 +945,9 @@
    </property>
    <property name="text">
     <string>Segment anything box</string>
+   </property>
+   <property name="toolTip">
+    <string>Segment with a box prompt</string>
    </property>
    <property name="statusTip">
     <string>Quick annotate using Segment anything.</string>
@@ -956,6 +987,9 @@
    </property>
    <property name="text">
     <string>Repaint</string>
+   </property>
+   <property name="toolTip">
+    <string>Redraw polygon</string>
    </property>
    <property name="shortcut">
     <string>R</string>

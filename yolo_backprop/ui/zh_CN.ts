@@ -1449,6 +1449,38 @@ p, li { white-space: pre-wrap; }
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Segment with point prompts</source>
+        <translation>点选提示分割</translation>
+    </message>
+    <message>
+        <source>Segment with a box prompt</source>
+        <translation>框选提示分割</translation>
+    </message>
+    <message>
+        <source>Redraw polygon</source>
+        <translation>重绘多边形</translation>
+    </message>
+    <message>
+        <source>Undo the last annotation point</source>
+        <translation>撤销上一个标注点</translation>
+    </message>
+    <message>
+        <source>Copy selected polygon</source>
+        <translation>复制选中的多边形</translation>
+    </message>
+    <message>
+        <source>Save annotation</source>
+        <translation>保存标注</translation>
+    </message>
+    <message>
+        <source>Switch display: annotation / semantic / instance</source>
+        <translation>切换显示：标注 / 语义 / 实例</translation>
+    </message>
+    <message>
+        <source>Show / hide annotations</source>
+        <translation>显示 / 隐藏标注</translation>
+    </message>
+    <message>
         <location filename="MainWindow.py" line="497"/>
         <source>ISAT</source>
         <translation>ISAT 图片分割标注工具</translation>
