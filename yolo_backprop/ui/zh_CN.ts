@@ -1449,6 +1449,10 @@ p, li { white-space: pre-wrap; }
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Draw</source>
+        <translation>绘制</translation>
+    </message>
+    <message>
         <source>Segment with point prompts</source>
         <translation>点选提示分割</translation>
     </message>

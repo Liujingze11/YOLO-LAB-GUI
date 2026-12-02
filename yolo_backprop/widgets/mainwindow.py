@@ -1229,7 +1229,6 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.statusbar.addPermanentWidget(self.progressbar)
 
         # image saturation  调整图像饱和度
-        self.toolBar.addSeparator()
         self.image_saturation = QtWidgets.QSlider(
             QtCore.Qt.Orientation.Horizontal, self
         )
@@ -1249,6 +1248,26 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding
         )
         self.toolBar_2.insertWidget(self.actionLanguage, spacer)
+
+        self.toolbar_group_labels = []
+        for toolbar, first_action, title in (
+            (self.toolBar, self.actionPrev_image, "File"),
+            (self.toolBar, self.actionSegment_anything_point, "SAM"),
+            (self.toolBar, self.actionPolygon, "Draw"),
+            (self.toolBar, self.actionEdit, "Edit"),
+            (self.toolBar, self.actionPrev_group, "View"),
+            (self.toolBar_2, self.actionModel_manage, "SAM"),
+            (self.toolBar_2, self.actionPlugins, "Tools"),
+        ):
+            label = QtWidgets.QLabel(title, toolbar)
+            label.setProperty("glassRole", "muted")
+            label.setAlignment(QtCore.Qt.AlignCenter)
+            label.setContentsMargins(3, 0, 3, 0)
+            font = label.font()
+            font.setPointSize(9)
+            label.setFont(font)
+            toolbar.insertWidget(first_action, label)
+            self.toolbar_group_labels.append((label, title))
 
         self.trans = QtCore.QTranslator()
 
@@ -1304,6 +1323,8 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
         # 手动添加翻译 ------
         _translate = QtCore.QCoreApplication.translate
+        for label, title in self.toolbar_group_labels:
+            label.setText(_translate("MainWindow", title))
         self.image_saturation.setStatusTip(
             _translate("MainWindow", "Image saturation.")
         )
