@@ -94,22 +94,6 @@
     <addaction name="actionSetting"/>
     <addaction name="actionExit"/>
    </widget>
-   <widget class="QMenu" name="menuView">
-    <property name="font">
-     <font>
-      <family>Times New Roman</family>
-      <pointsize>12</pointsize>
-     </font>
-    </property>
-    <property name="title">
-     <string>View</string>
-    </property>
-    <addaction name="actionPrev_group"/>
-    <addaction name="actionNext_group"/>
-    <addaction name="separator"/>
-    <addaction name="actionScene_shot"/>
-    <addaction name="actionWindow_shot"/>
-   </widget>
    <widget class="QMenu" name="menuAbout">
     <property name="font">
      <font>
@@ -192,7 +176,6 @@
    </widget>
    <addaction name="menuFile"/>
    <addaction name="menuEdit"/>
-   <addaction name="menuView"/>
    <addaction name="menuSAM_model"/>
    <addaction name="menuTools"/>
    <addaction name="menuAbout"/>
@@ -259,11 +242,15 @@
    <addaction name="actionIntersect"/>
    <addaction name="actionExclude"/>
    <addaction name="separator"/>
+   <addaction name="actionPrev_group"/>
+   <addaction name="actionNext_group"/>
    <addaction name="actionZoom_in"/>
    <addaction name="actionZoom_out"/>
    <addaction name="actionFit_window"/>
    <addaction name="actionBit_map"/>
    <addaction name="actionVisible"/>
+   <addaction name="actionScene_shot"/>
+   <addaction name="actionWindow_shot"/>
   </widget>
   <widget class="QDockWidget" name="info_dock">
    <property name="minimumSize">
@@ -964,6 +951,9 @@
    <property name="text">
     <string>Prev group</string>
    </property>
+   <property name="toolTip">
+    <string>Prev group</string>
+   </property>
    <property name="shortcut">
     <string>`</string>
    </property>
@@ -974,6 +964,9 @@
      <normaloff>:/icon/icons/下一步_next.svg</normaloff>:/icon/icons/下一步_next.svg</iconset>
    </property>
    <property name="text">
+    <string>Next group</string>
+   </property>
+   <property name="toolTip">
     <string>Next group</string>
    </property>
    <property name="shortcut">
@@ -1003,6 +996,9 @@
    <property name="text">
     <string>Scene shot</string>
    </property>
+   <property name="toolTip">
+    <string>Scene shot</string>
+   </property>
    <property name="shortcut">
     <string>P</string>
    </property>
@@ -1013,6 +1009,9 @@
      <normaloff>:/icon/icons/截屏_screenshot-two.svg</normaloff>:/icon/icons/截屏_screenshot-two.svg</iconset>
    </property>
    <property name="text">
+    <string>Window shot</string>
+   </property>
+   <property name="toolTip">
     <string>Window shot</string>
    </property>
    <property name="shortcut">

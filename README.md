@@ -33,7 +33,7 @@ python -m pip install -e '.[yolo]'
 # Installed console command: yolo-backprop
 ```
 
-The application is **YOLO-BACKPROP**, the repository is **YOLO-LAB-GUI**, and the Python package is `yolo_backprop`. The current version is **1.5.4**.
+The application is **YOLO-BACKPROP**, the repository is **YOLO-LAB-GUI**, and the Python package is `yolo_backprop`. The current version is **1.5.5**.
 
 `run-isat.sh` and `ISAT_PYTHON` remain compatibility entry points. Default categories live in `yolo_backprop/categories.yaml`; personal software settings are preserved. Model settings prefer `YOLO_BACKPROP_MODEL_DATA_DIR`, with support for the legacy variable and existing data directory. ISAT JSON / isat.yaml annotations and installed legacy plugins remain supported.
 
