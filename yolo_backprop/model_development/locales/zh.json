@@ -297,5 +297,8 @@
   "validate.data_yaml_missing": "data.yaml 文件不存在：",
   "validate.model_missing": "模型文件不存在：",
   "validate.no_results_dir": "请选择结果保存目录",
-  "validate.no_exp_name": "请输入实验名称"
+  "validate.no_exp_name": "请输入实验名称",
+  "train.monitor.curves": "训练曲线",
+  "train.output_directories": "输出目录",
+  "train.monitor.log": "训练日志"
 }

@@ -12,21 +12,25 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PyQt5.QtCore import Qt, pyqtSignal, pyqtSlot
+from PyQt5.QtCore import Qt, QEvent, QTimer, pyqtSignal, pyqtSlot
 from PyQt5.QtGui import QTextCursor
 from PyQt5.QtWidgets import (
     QApplication,
+    QBoxLayout,
     QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QFrame,
     QFileDialog,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QMessageBox,
     QPushButton,
     QRadioButton,
+    QSizePolicy,
     QSplitter,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -42,6 +46,7 @@ from yolo_backprop.model_development.gui.styles import (
     COMBO_STYLE,
     RADIO_STYLE,
     SPINNER_STYLE,
+    TAB_WIDGET_STYLE,
 )
 from yolo_backprop.model_development.core.training import list_experiments
 from yolo_backprop.model_development.gui.widgets import (
@@ -110,27 +115,24 @@ class TrainTab(QWidget):
         w = self
         outer = QVBoxLayout(w)
         outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
+        outer.setSpacing(10)
+        self._splitter = QSplitter(Qt.Horizontal)
+        self._splitter.setChildrenCollapsible(False)
+        self._splitter.setHandleWidth(10)
+        self._splitter.setStyleSheet("QSplitter::handle { background: transparent; }")
+        self._splitter_defaults = [560, 460]
 
         inner = QWidget()
-        inner.setMinimumSize(640, 920)
         il = QVBoxLayout(inner)
-        il.setContentsMargins(4, 4, 12, 12)
-        il.setSpacing(0)
-
-        splitter = QSplitter(Qt.Vertical)
-        splitter.setChildrenCollapsible(False)
-        splitter.setHandleWidth(5)
-        splitter.setStyleSheet("""
-            QSplitter::handle:vertical {
-                background: transparent;
-            }
-        """)
-        self._splitter = splitter
-        self._splitter_defaults = [260, 200, 52, 190, 220]
+        il.setContentsMargins(4, 4, 10, 4)
+        il.setSpacing(12)
+        il.setSizeConstraint(QVBoxLayout.SetMinAndMaxSize)
+        self.config_scroll = scroll_area(inner)
+        self.config_scroll.setMinimumWidth(400)
+        self._splitter.addWidget(self.config_scroll)
 
         # ── Panel 1: 路径 ──
-        card1, header1, lay1 = resizable_card("路径", i18n_key="train.card.paths")
+        card1, header1, lay1 = resizable_card("路径", i18n_key="train.card.paths", natural_height=True)
 
         scan_models_btn = tiny_btn("扫描模型", i18n_key="train.btn.scan")
         scan_models_btn.clicked.connect(self._scan_trained_models)
@@ -143,54 +145,59 @@ class TrainTab(QWidget):
             self._path_history.setdefault(key, [])
 
         self.tr_data_yaml = path_combo(default="", history=self._path_history["data_yaml"])
-        self.tr_model = ModelSelector()
+        self.tr_model = ModelSelector(min_width=140)
         self.tr_results = path_combo(default=RESULTS_DIR, history=self._path_history["results"])
         self.tr_logs = path_combo(default=LOG_DIR, history=self._path_history["logs"])
 
-        rows_data = [
-            ("data.yaml", self.tr_data_yaml, "data_yaml", False, "YAML (*.yaml *.yml)"),
-            ("结果目录", self.tr_results, "results", True, None),
-            ("日志目录", self.tr_logs, "logs", True, None),
-        ]
-        for label, cb, hist_key, is_dir, flt in rows_data:
-            row = QHBoxLayout()
-            row.setSpacing(10)
-            lbl = field_label(label, i18n_key={
-                "data.yaml": "train.data_yaml",
-                "结果目录": "train.field.results_dir",
-                "日志目录": "train.field.log_dir",
-            }.get(label, ""))
-            lbl.setFixedWidth(72)
-            row.addWidget(lbl)
-            row.addWidget(cb, 1)
-            b = btn("浏览", primary=False, i18n_key="train.btn.browse")
-            b.setMinimumWidth(76)
-            b.clicked.connect(lambda checked, c=cb, d=is_dir, f=flt, k=hist_key: self._browse(c, d, f, k))
-            row.addWidget(b)
-            lay1.addLayout(row)
-            lay1.addSpacing(8)
+        for combo in (self.tr_data_yaml, self.tr_results, self.tr_logs):
+            combo.setMinimumWidth(120)
+            combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(10)
+            combo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+
+        lay1.addWidget(field_label("data.yaml", i18n_key="train.data_yaml"))
+        data_row = QHBoxLayout()
+        data_row.setSpacing(10)
+        data_row.addWidget(self.tr_data_yaml, 1)
+        browse_data = btn("浏览", primary=False, i18n_key="train.btn.browse")
+        browse_data.setMinimumWidth(76)
+        browse_data.clicked.connect(lambda: self._browse(
+            self.tr_data_yaml, False, "YAML (*.yaml *.yml)", "data_yaml"))
+        data_row.addWidget(browse_data)
+        lay1.addLayout(data_row)
 
         # Dataset info hint
         self.dataset_info = QLabel("")
-        self.dataset_info.setStyleSheet("font-size: 11px; color: #8e8e93; padding-left: 80px;")
+        self.dataset_info.setStyleSheet("font-size: 11px; color: #8e8e93;")
         self.dataset_info.setWordWrap(True)
         lay1.addWidget(self.dataset_info)
+        self.dataset_info.setVisible(False)
         self.tr_data_yaml.lineEdit().editingFinished.connect(self._update_dataset_info)
         self.tr_data_yaml.currentIndexChanged.connect(self._update_dataset_info)
 
-        model_row = QHBoxLayout()
-        model_row.setSpacing(10)
         model_lbl = field_label("初始权重", i18n_key="train.field.init_weights")
-        model_lbl.setFixedWidth(72)
-        model_row.addWidget(model_lbl)
-        model_row.addWidget(self.tr_model, 1)
-        lay1.addLayout(model_row)
+        lay1.addWidget(model_lbl)
+        lay1.addWidget(self.tr_model)
 
-        card1.setMinimumHeight(240)
-        splitter.addWidget(self._wrap_card(card1))
+        output_section, self._output_toggle, _, output_layout = collapsible_section(
+            "输出目录", i18n_key="train.output_directories")
+        for key, combo, history_key in (
+            ("train.field.results_dir", self.tr_results, "results"),
+            ("train.field.log_dir", self.tr_logs, "logs"),
+        ):
+            output_layout.addWidget(field_label("", i18n_key=key))
+            row = QHBoxLayout()
+            row.addWidget(combo, 1)
+            browse = btn("浏览", primary=False, i18n_key="train.btn.browse")
+            browse.clicked.connect(lambda checked, c=combo, k=history_key:
+                                   self._browse(c, True, None, k))
+            row.addWidget(browse)
+            output_layout.addLayout(row)
+        lay1.addWidget(output_section)
+        il.addWidget(card1)
 
         # ── Panel 2: 超参数 ──
-        card2, header2, lay2 = resizable_card("超参数", i18n_key="train.card.hyperparams")
+        card2, header2, lay2 = resizable_card("超参数", i18n_key="train.card.hyperparams", natural_height=True)
 
         self.tr_epochs = spinner(1, 100000, 150, 100)
         self.tr_imgsz = spinner(32, 4096, 640, 100)
@@ -201,29 +208,27 @@ class TrainTab(QWidget):
         self.tr_device.setStyleSheet(COMBO_STYLE)
         self.tr_device.currentIndexChanged.connect(self._on_device_selected)
 
-        grid = QHBoxLayout()
-        grid.setSpacing(28)
-        for lbl_text, i18n_key, wgt in [
+        grid = QGridLayout()
+        grid.setSpacing(12)
+        for index, (lbl_text, i18n_key, wgt) in enumerate([
             ("Epochs", "train.field.epochs", self.tr_epochs),
             ("Imgsz", "train.field.imgsz", self.tr_imgsz),
             ("Batch", "train.field.batch", self.tr_batch),
             ("Device", "train.field.device", self.tr_device),
-        ]:
+        ]):
             col = QVBoxLayout()
             col.setSpacing(4)
             col.addWidget(field_label(lbl_text, i18n_key=i18n_key))
             col.addWidget(wgt)
-            grid.addLayout(col)
-        grid.addStretch()
+            grid.addLayout(col, index // 2, index % 2)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
         lay2.addLayout(grid)
         lay2.addSpacing(10)
 
-        exp_row = QHBoxLayout()
-        exp_row.setSpacing(10)
-        exp_row.addWidget(field_label("实验名称", i18n_key="train.field.exp_name"))
-        self.tr_exp = input_(min_width=320)
-        exp_row.addWidget(self.tr_exp, 1)
-        lay2.addLayout(exp_row)
+        lay2.addWidget(field_label("实验名称", i18n_key="train.field.exp_name"))
+        self.tr_exp = input_(min_width=120)
+        lay2.addWidget(self.tr_exp)
 
         # ── 高级参数（可折叠）──
         def _adv_spin(default, min_v, max_v, step, i18n_key):
@@ -241,13 +246,12 @@ class TrainTab(QWidget):
 
         def _adv_row(label_key, widget):
             """高级参数行：标签 + 微调框。"""
-            row = QHBoxLayout()
-            row.setSpacing(6)
+            row = QVBoxLayout()
+            row.setSpacing(4)
             lbl = field_label("", i18n_key=label_key)
-            lbl.setFixedWidth(90)
+            lbl.setWordWrap(True)
             row.addWidget(lbl)
             row.addWidget(widget)
-            row.addStretch()
             return row
 
         lay2.addSpacing(6)
@@ -313,8 +317,7 @@ class TrainTab(QWidget):
 
         adv_lay.addLayout(adv_grid)
 
-        card2.setMinimumHeight(200)
-        splitter.addWidget(self._wrap_card(card2))
+        il.addWidget(card2)
 
         # ── Panel 3: 数据增强 ──
 
@@ -333,16 +336,15 @@ class TrainTab(QWidget):
 
         def _aug_row(label_key, widget):
             """数据增强参数行：标签 + 微调框。"""
-            row = QHBoxLayout()
-            row.setSpacing(6)
+            row = QVBoxLayout()
+            row.setSpacing(4)
             lbl = field_label("", i18n_key=label_key)
-            lbl.setFixedWidth(64)
+            lbl.setWordWrap(True)
             row.addWidget(lbl)
             row.addWidget(widget)
-            row.addStretch()
             return row
 
-        card_aug, header_aug, lay_aug = resizable_card("数据增强", i18n_key="train.card.augment")
+        card_aug, header_aug, lay_aug = resizable_card("数据增强", i18n_key="train.card.augment", natural_height=True)
         self.augmentation_card = card_aug
 
         self.tr_augment = QCheckBox(tr("train.augment"))
@@ -351,7 +353,7 @@ class TrainTab(QWidget):
         self.tr_augment.setProperty("themeClass", "checkbox")
         self.tr_augment.setStyleSheet(CHECKBOX_STYLE)
         self.tr_augment.toggled.connect(self._on_augment_toggled)
-        header_aug.addWidget(self.tr_augment)
+        lay_aug.addWidget(self.tr_augment)
 
         aug_grid = QHBoxLayout()
         aug_grid.setSpacing(20)
@@ -412,11 +414,8 @@ class TrainTab(QWidget):
 
         lay_aug.addLayout(aug_grid)
 
-        card_aug.setMinimumHeight(160)
-        splitter.addWidget(self._wrap_card(card_aug))
-
         # ── Panel 4: 训练模式 ──
-        card3, header3, lay3 = resizable_card("训练模式", i18n_key="train.card.mode")
+        card3, header3, lay3 = resizable_card("训练模式", i18n_key="train.card.mode", natural_height=True)
 
         self.rb_new = QRadioButton(tr("train.rb.new"))
         self.rb_new.setProperty("i18nKey", "train.rb.new")
@@ -440,8 +439,10 @@ class TrainTab(QWidget):
 
         hist_row = QHBoxLayout()
         hist_row.setSpacing(10)
-        hist_row.addWidget(field_label("历史实验", i18n_key="train.field.history"))
-        self.cb_history = simple_combo(min_width=300, font_size=13)
+        lay3.addWidget(field_label("历史实验", i18n_key="train.field.history"))
+        self.cb_history = simple_combo(min_width=120, font_size=13)
+        self.cb_history.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.cb_history.setMinimumContentsLength(10)
         hist_row.addWidget(self.cb_history, 1)
         refresh = btn("刷新", primary=False, i18n_key="train.btn.refresh")
         refresh.clicked.connect(self._refresh_history)
@@ -449,21 +450,21 @@ class TrainTab(QWidget):
         lay3.addSpacing(8)
         lay3.addLayout(hist_row)
 
-        card3.setMinimumHeight(130)
-        splitter.addWidget(self._wrap_card(card3))
+        il.addWidget(card3)
+        il.addWidget(card_aug)
+        il.addStretch()
 
-        # ── Panel 5: 底部面板（按钮 + 进度 + 日志）──
-        bottom = QWidget()
-        bottom_layout = QVBoxLayout(bottom)
-        bottom_layout.setContentsMargins(0, 8, 0, 0)
-        bottom_layout.setSpacing(6)
-
+        # Run controls stay outside the configuration scroll area.
         self.run_bar = QFrame()
         self.run_bar.setProperty('glassRole', 'commandBar')
         run_layout = QVBoxLayout(self.run_bar)
         run_layout.setContentsMargins(12, 8, 12, 8); run_layout.setSpacing(6)
-        btn_row = QHBoxLayout()
-        btn_row.setSpacing(10)
+        self._action_layout = QBoxLayout(QBoxLayout.LeftToRight)
+        self._action_layout.setSpacing(10)
+        self._run_actions = QWidget()
+        btn_row = QHBoxLayout(self._run_actions)
+        btn_row.setContentsMargins(0, 0, 0, 0)
+        btn_row.setSpacing(8)
 
         self.btn_start = btn("开始训练", i18n_key="train.btn.start")
         self.btn_start.setFixedHeight(38)
@@ -481,56 +482,74 @@ class TrainTab(QWidget):
         self.btn_reset.clicked.connect(self._reset_train_defaults)
         btn_row.addWidget(self.btn_reset)
 
+        self._preset_actions = QWidget()
+        preset_row = QHBoxLayout(self._preset_actions)
+        preset_row.setContentsMargins(0, 0, 0, 0)
+        preset_row.setSpacing(8)
         self.cb_presets = simple_combo(min_width=120)
+        self.cb_presets.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.cb_presets.setMaximumWidth(220)
         self._refresh_preset_combo()
         self.cb_presets.currentTextChanged.connect(self._on_preset_selected)
-        btn_row.addWidget(self.cb_presets)
+        preset_row.addWidget(self.cb_presets, 1)
 
         save_btn = btn("保存预设", primary=False, i18n_key="train.btn.save_preset")
         save_btn.setFixedHeight(38)
         save_btn.clicked.connect(self._save_preset)
-        btn_row.addWidget(save_btn)
+        preset_row.addWidget(save_btn)
 
         del_btn = btn("删除预设", primary=False, i18n_key="train.btn.delete_preset")
         del_btn.setFixedHeight(38)
         del_btn.clicked.connect(self._delete_preset)
-        btn_row.addWidget(del_btn)
+        preset_row.addWidget(del_btn)
 
         btn_row.addStretch()
-        run_layout.addLayout(btn_row)
+        self._action_layout.addWidget(self._run_actions, 1)
+        self._action_layout.addWidget(self._preset_actions)
+        run_layout.addLayout(self._action_layout)
+        self.run_bar.installEventFilter(self)
 
         self.tr_progress = progress_bar(i18n_key="train.progress.format")
         run_layout.addWidget(self.tr_progress)
 
-        # ── 曲线 / 日志 水平分栏 ──
-        self._chart_splitter = QSplitter(Qt.Horizontal)
-        self._chart_splitter.setChildrenCollapsible(False)
-        self._chart_splitter.setHandleWidth(4)
-        self._chart_splitter.setStyleSheet("QSplitter::handle { background: #d0d0d0; }")
-
+        # Monitoring gets its own persistent viewport. Tabs let the chart or
+        # log use the full height even on a laptop display.
+        self.monitor_tabs = QTabWidget()
+        self.monitor_tabs.setMinimumWidth(300)
+        self.monitor_tabs.setProperty("themeClass", "tab_widget")
+        self.monitor_tabs.setProperty("i18nKey", "train.monitor")
+        self.monitor_tabs.setStyleSheet(TAB_WIDGET_STYLE)
         self._train_chart = TrainingChart(dark_mode=False)
-        self._chart_splitter.addWidget(self._train_chart)
-
         self.tr_log = log_area()
-        self._chart_splitter.addWidget(self.tr_log)
-        self._chart_splitter_defaults = [400, 360]
-        self._chart_splitter.setSizes(self._chart_splitter_defaults)
-
-        bottom_layout.addWidget(self._chart_splitter, 1)
-
-        bottom.setMinimumHeight(180)
-        splitter.addWidget(self._wrap_card(bottom))
-        splitter.setSizes(self._splitter_defaults)
+        for page, key in ((self._train_chart, "train.monitor.curves"),
+                          (self.tr_log, "train.monitor.log")):
+            index = self.monitor_tabs.addTab(page, tr(key))
+            self.monitor_tabs.tabBar().setTabData(index, key)
+        self._splitter.addWidget(self.monitor_tabs)
+        self._splitter.setStretchFactor(0, 1)
+        self._splitter.setStretchFactor(1, 1)
+        self._splitter.setSizes(self._splitter_defaults)
         card_aug.set_expanded(False)
-        il.addWidget(splitter)
-
-        outer.addWidget(scroll_area(inner))
+        outer.addWidget(self._splitter, 1)
         outer.addWidget(self.run_bar)
 
+    def eventFilter(self, watched, event):
+        if watched is self.run_bar and event.type() in (QEvent.Resize, QEvent.LayoutRequest):
+            QTimer.singleShot(0, self._adapt_action_layout)
+        return super().eventFilter(watched, event)
+
+    def _adapt_action_layout(self):
+        required = (self._run_actions.minimumSizeHint().width()
+                    + self._preset_actions.minimumSizeHint().width() + 10)
+        available = self.run_bar.width() - 24
+        direction = (QBoxLayout.TopToBottom if required > available
+                     else QBoxLayout.LeftToRight)
+        if self._action_layout.direction() != direction:
+            self._action_layout.setDirection(direction)
+
     def reset_splitter(self):
-        """Restore default panel sizes (wired to the settings tab)."""
+        """Restore the configuration/monitor proportions without changing drafts."""
         self._splitter.setSizes(self._splitter_defaults)
-        self._chart_splitter.setSizes(self._chart_splitter_defaults)
 
     # ── Shared utility methods ──────────────────────────────
 
@@ -650,15 +669,6 @@ class TrainTab(QWidget):
             subprocess.Popen(["open", path])
         else:
             subprocess.Popen(["xdg-open", path])
-
-    @staticmethod
-    def _wrap_card(widget: QWidget) -> QWidget:
-        container = QWidget()
-        container.setStyleSheet("background: transparent;")
-        lay = QVBoxLayout(container)
-        lay.setContentsMargins(0, 6, 0, 6)
-        lay.addWidget(widget)
-        return container
 
     @staticmethod
     def _open_dir_safe(path_str: str) -> None:
@@ -1046,7 +1056,8 @@ class TrainTab(QWidget):
     def _update_dataset_info(self):
         p = Path(path_combo_get(self.tr_data_yaml))
         if not p.is_file():
-            self.dataset_info.setText("")
+            self.dataset_info.clear()
+            self.dataset_info.hide()
             return
         try:
             import yaml
@@ -1062,9 +1073,11 @@ class TrainTab(QWidget):
             parts = [f"nc={nc}"]
             if root:
                 parts.append(root)
+            self.dataset_info.setVisible(True)
             self.dataset_info.setText("  ".join(parts))
         except Exception:
-            self.dataset_info.setText("")
+            self.dataset_info.clear()
+            self.dataset_info.hide()
 
     def _validate_config(self, cfg) -> list[str]:
         errors = []

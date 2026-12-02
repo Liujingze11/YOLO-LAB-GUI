@@ -104,10 +104,12 @@ class FoldableCard(QWidget):
 
 
 def resizable_card(title: str = "", parent: QWidget | None = None,
-                   i18n_key: str | None = None) -> tuple[QWidget, QHBoxLayout, QVBoxLayout]:
+                   i18n_key: str | None = None, *,
+                   natural_height: bool = False) -> tuple[QWidget, QHBoxLayout, QVBoxLayout]:
     """可拖拽压缩的卡片：固定标题栏 + 内容滚动区。
 
     被 QSplitter 挤压时内容区自动出现滚动条，最小可压缩至标题高度。
+    natural_height=True 时内容按自然高度排列，由外层统一滚动。
 
     Returns (card_widget, header_layout, body_layout)
     """
@@ -144,6 +146,20 @@ def resizable_card(title: str = "", parent: QWidget | None = None,
     header_layout.addWidget(w.toggle)
     header_layout.addStretch()
     outer.addWidget(header)
+
+    # Forms in an outer scroll area grow with their contents. A nested
+    # QScrollArea would hide fields and create competing wheel targets.
+    if natural_height:
+        body = QWidget()
+        body.setStyleSheet("background: transparent; border: none;")
+        body_layout = QVBoxLayout(body)
+        body_layout.setContentsMargins(CARD_PADDING[0], 8, CARD_PADDING[2], 16)
+        body_layout.setSpacing(8)
+        w.body_scroll = body
+        outer.addWidget(body)
+        w.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
+        w.toggle.toggled.connect(w._toggle_body)
+        return w, header_layout, body_layout
 
     # ── 内容滚动区 ──
     scroll = QScrollArea()

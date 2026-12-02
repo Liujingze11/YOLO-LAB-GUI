@@ -220,7 +220,7 @@ class DownloadDialog(QDialog):
 class ModelSelector(QWidget):
     model_changed = pyqtSignal(str)
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, parent: QWidget | None = None, *, min_width: int = 320):
         super().__init__(parent)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
@@ -230,7 +230,9 @@ class ModelSelector(QWidget):
         self._download_dialog: DownloadDialog | None = None
 
         self._combo = QComboBox()
-        self._combo.setMinimumWidth(320)
+        self._combo.setMinimumWidth(min_width)
+        self._combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self._combo.setMinimumContentsLength(12)
         self._combo.setProperty("themeClass", "combo")
         self._combo.setStyleSheet(COMBO_STYLE)
         self._combo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)

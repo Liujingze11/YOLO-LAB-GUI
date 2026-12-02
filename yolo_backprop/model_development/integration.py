@@ -38,7 +38,7 @@ class ModelDevelopmentController(QtCore.QObject):
         self.navigation.addSeparator()
         self.screening_action = self.navigation.addAction(navigation_icon('screening'), '数据筛选')
         self.annotation_action = self.navigation.addAction(navigation_icon('annotation'), '数据标注')
-        self.development_action = self.navigation.addAction(navigation_icon('development'), '模型开发')
+        self.development_action = self.navigation.addAction(navigation_icon('development'), '模型训练')
         for action in [self.screening_action, self.annotation_action, self.development_action]:
             action.setCheckable(True); group.addAction(action)
         self.annotation_action.setChecked(True)
@@ -119,7 +119,7 @@ class ModelDevelopmentController(QtCore.QObject):
         zh = self.window.cfg['software']['language'] == 'zh'
         self.screening_action.setText('数据筛选' if zh else 'Data screening')
         self.annotation_action.setText('数据标注' if zh else 'Annotation')
-        self.development_action.setText('模型开发' if zh else 'Model development')
+        self.development_action.setText('模型训练' if zh else 'Model training')
         self.home_action.setText('返回首页' if zh else 'Home')
         self.shortcut_button.setToolTip('快捷键设置' if zh else 'Keyboard shortcuts')
         self.shortcut_button.setAccessibleName(self.shortcut_button.toolTip())
@@ -177,7 +177,7 @@ class ModelDevelopmentController(QtCore.QObject):
 
         pages = [ShortcutPage('screening', '数据筛选', screening, save_screening),
                  ShortcutPage('annotation', '数据标注', annotation, save_annotation),
-                 ShortcutPage('development', '模型开发', development, save_development)]
+                 ShortcutPage('development', '模型训练', development, save_development)]
         return WorkspaceShortcutsDialog(pages, page or self._shortcut_page(), self.window)
 
     def _shortcut_page(self):
@@ -218,13 +218,13 @@ class ModelDevelopmentController(QtCore.QObject):
         if self.widget is None:
             try:
                 import sys
-                if sys.version_info < (3, 10): raise RuntimeError('Model development requires Python 3.10 or newer')
+                if sys.version_info < (3, 10): raise RuntimeError('Model training requires Python 3.10 or newer')
                 from .widget import ModelDevelopmentWidget
                 self.widget = ModelDevelopmentWidget(self.window, workspace_root=self.workspace_home.current_root)
             except (ImportError, RuntimeError) as exc:
                 current_action = self.screening_action if self.screening_widget is not None and self.stack.currentWidget() is self.screening_widget else self.annotation_action
                 current_action.setChecked(True)
-                QtWidgets.QMessageBox.critical(self.window, 'Model development dependencies', '模型开发依赖未就绪，标注仍可使用。请检查当前解释器及 .[yolo] 依赖。\n'+str(exc))
+                QtWidgets.QMessageBox.critical(self.window, 'Model training dependencies', '模型训练依赖未就绪，标注仍可使用。请检查当前解释器及 .[yolo] 依赖。\n'+str(exc))
                 return False
             self.widget.job_guard = self.authorize_job
             self.widget.prepare_dataset_requested.connect(self.open_dataset_dialog)
@@ -520,7 +520,7 @@ class ModelDevelopmentController(QtCore.QObject):
 
     def authorize_sam_load(self):
         if self._gpu_task_running():
-            QtWidgets.QMessageBox.warning(self.window, 'GPU 资源', 'GPU 模型开发任务正在运行，请先停止或等待完成后再加载 SAM。手工标注仍可继续。')
+            QtWidgets.QMessageBox.warning(self.window, 'GPU 资源', 'GPU 模型训练任务正在运行，请先停止或等待完成后再加载 SAM。手工标注仍可继续。')
             return False
         return True
 
@@ -532,7 +532,7 @@ class ModelDevelopmentController(QtCore.QObject):
         sam = getattr(self.window, 'segany', None)
         # Remote encoding may still keep a decoder and prompt tensors on this GPU.
         if sam and str(sam.device) != 'cpu':
-            return 'SAM 正在使用 GPU。请先点击顶部“释放 SAM 显存”，或选择 CPU 运行模型开发任务。'
+            return 'SAM 正在使用 GPU。请先点击顶部“释放 SAM 显存”，或选择 CPU 运行模型训练任务。'
         return ''
 
     def authorize_job(self, kind, device):

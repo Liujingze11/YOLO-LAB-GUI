@@ -297,5 +297,8 @@
   "validate.model_missing": "El archivo del modelo no existe:",
   "validate.no_data_yaml": "Seleccione el archivo de configuración data.yaml",
   "validate.no_exp_name": "Introduzca un nombre de experimento",
-  "validate.no_results_dir": "Seleccione el directorio de resultados"
+  "validate.no_results_dir": "Seleccione el directorio de resultados",
+  "train.monitor.curves": "Curvas de entrenamiento",
+  "train.output_directories": "Directorios de salida",
+  "train.monitor.log": "Registro de entrenamiento"
 }

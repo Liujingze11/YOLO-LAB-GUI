@@ -81,7 +81,7 @@ class IntegrationTests(unittest.TestCase):
         self.assertTrue(c.workspace_home.open_workspace(root))
         for switch, title in ((c.show_screening, '数据筛选'),
                               (c.show_annotation, '数据标注'),
-                              (c.show_development, '模型开发')):
+                              (c.show_development, '模型训练')):
             switch(); self.app.processEvents()
             self.assertTrue(c.frame.header.isVisible())
             self.assertEqual(c.frame.title.text(), title)

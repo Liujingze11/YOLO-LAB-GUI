@@ -297,5 +297,8 @@
   "validate.model_missing": "Le fichier du modèle est introuvable :",
   "validate.no_data_yaml": "Veuillez choisir le fichier de configuration data.yaml",
   "validate.no_exp_name": "Veuillez saisir un nom d'expérience",
-  "validate.no_results_dir": "Veuillez choisir le dossier de résultats"
+  "validate.no_results_dir": "Veuillez choisir le dossier de résultats",
+  "train.monitor.curves": "Courbes d’entraînement",
+  "train.output_directories": "Dossiers de sortie",
+  "train.monitor.log": "Journal d’entraînement"
 }

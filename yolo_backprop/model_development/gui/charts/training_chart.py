@@ -85,6 +85,9 @@ class TrainingChart(QWidget):
         bg = "#2d2d2d" if self._dark else "#ffffff"
 
         for ax in (self._ax_loss, self._ax_map):
+            # Theme changes rebuild artists; discard the previous curves and
+            # legends while keeping the metric buffers intact.
+            ax.clear()
             ax.set_facecolor(bg)
             ax.tick_params(colors=fg, labelsize=8)
             ax.spines["bottom"].set_color(grid_c)
@@ -120,6 +123,7 @@ class TrainingChart(QWidget):
         self._dark = dark
         self._apply_bg_color()
         self._init_axes()
+        self._last_draw = 0.0
         self._do_redraw()
 
     def append_metrics(self, epoch: int, box_loss: float | None = None,
