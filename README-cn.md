@@ -35,7 +35,7 @@ python -m pip install -e '.[yolo]'
 # 安装后的命令：yolo-backprop
 ```
 
-应用名为 **YOLO-BACKPROP**，仓库为 **YOLO-LAB-GUI**，Python 主包为 `yolo_backprop`。当前版本为 **1.5.6**。
+应用名为 **YOLO-BACKPROP**，仓库为 **YOLO-LAB-GUI**，Python 主包为 `yolo_backprop`。当前版本为 **1.5.7**。
 
 `run-isat.sh` 和 `ISAT_PYTHON` 仅保留为旧入口兼容。默认类别配置为 `yolo_backprop/categories.yaml`；个人软件设置原样保留。模型设置优先使用 `YOLO_BACKPROP_MODEL_DATA_DIR`，兼容旧变量及旧数据目录。旧标注的 ISAT JSON / isat.yaml 和已安装插件继续可用。
 

@@ -63,7 +63,8 @@ class IntegrationTests(unittest.TestCase):
         self.assertTrue(hasattr(c, 'frame'), 'all work pages share a title frame')
         header = QtCore.QRect(c.frame.header.geometry())
         self.assertGreater(content.top(), header.bottom())
-        for control in (w.menubar, w.toolBar, w.statusbar, w.categories_dock, w.files_dock):
+        self.assertFalse(w.menubar.isVisible())
+        for control in (w.toolBar, w.statusbar, w.categories_dock, w.files_dock):
             bounds = QtCore.QRect(control.mapTo(c.frame, QtCore.QPoint()), control.size())
             self.assertTrue(content.contains(bounds), control.objectName())
         for switch in (c.show_screening, c.show_development, c.show_annotation,

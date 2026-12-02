@@ -100,16 +100,8 @@ class ModelDevelopmentController(QtCore.QObject):
         menu.setParent(page)
         menu.setNativeMenuBar(False)
         menu.removeAction(window.menuAbout.menuAction())
-        file_menu = window.menuFile
-        for action in (window.actionImages_dir, window.actionPrev_image, window.actionNext_image):
-            file_menu.removeAction(action)
-        previous = None
-        for action in list(file_menu.actions()):
-            if action.isSeparator() and (previous is None or previous.isSeparator()):
-                file_menu.removeAction(action)
-            else:
-                previous = action
         page.setMenuBar(menu)
+        menu.hide()
         status = window.statusBar()
         status.setParent(page)
         status.setSizeGripEnabled(False)

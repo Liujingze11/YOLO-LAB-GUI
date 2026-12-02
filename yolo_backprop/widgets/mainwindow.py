@@ -33,6 +33,7 @@ from yolo_backprop.widgets.category_edit_dialog import CategoryEditDialog
 from yolo_backprop.widgets.category_setting_dialog import CategorySettingDialog
 from yolo_backprop.widgets.converter_dialog import ConverterDialog
 from yolo_backprop.widgets.files_dock_widget import FilesDockWidget
+from yolo_backprop.widgets.grouped_toolbar import GroupedToolbar
 from yolo_backprop.widgets.info_dock_widget import InfoDockWidget
 from yolo_backprop.widgets.text_prompt_dock_widget import TextPromptDockWidget
 from yolo_backprop.widgets.visuall_prompt_dock_widget import VisualPromptDockWidget
@@ -1240,7 +1241,21 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.image_saturation.setPageStep(10)
         self.image_saturation.setTickInterval(10)
         self.image_saturation.valueChanged.connect(self.change_saturation)
-        self.toolBar.addWidget(self.image_saturation)
+        action_groups = [[]]
+        for action in self.toolBar.actions():
+            if action.isSeparator():
+                action_groups.append([])
+            else:
+                action_groups[-1].append(action)
+                # Preserve window shortcuts even when their buttons are scrolled out.
+                self.addAction(action)
+        self.toolBar.clear()
+        self.toolBar.setMovable(False)
+        self.toolbar_groups = GroupedToolbar([
+            (title, actions, [self.image_saturation] if title == "View" else [])
+            for title, actions in zip(("File", "SAM", "Draw", "Edit", "View", "Tools"), action_groups)
+        ], self.toolBar)
+        self.toolBar.addWidget(self.toolbar_groups)
 
         # 右侧工具栏，添加弹性空间
         spacer = QtWidgets.QWidget()
@@ -1251,11 +1266,6 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
         self.toolbar_group_labels = []
         for toolbar, first_action, title in (
-            (self.toolBar, self.actionPrev_image, "File"),
-            (self.toolBar, self.actionSegment_anything_point, "SAM"),
-            (self.toolBar, self.actionPolygon, "Draw"),
-            (self.toolBar, self.actionEdit, "Edit"),
-            (self.toolBar, self.actionPrev_group, "View"),
             (self.toolBar_2, self.actionModel_manage, "SAM"),
             (self.toolBar_2, self.actionPlugins, "Tools"),
         ):
@@ -1323,6 +1333,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
         # 手动添加翻译 ------
         _translate = QtCore.QCoreApplication.translate
+        self.toolbar_groups.retranslate()
         for label, title in self.toolbar_group_labels:
             label.setText(_translate("MainWindow", title))
         self.image_saturation.setStatusTip(

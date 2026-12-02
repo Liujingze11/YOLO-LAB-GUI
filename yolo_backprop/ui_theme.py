@@ -86,6 +86,8 @@ def widget_stylesheet(dark=False):
                  stop:0 #fafafa, stop:0.55 #f5f5f5, stop:1 #eeeeee); }
     QToolBar { background: rgba(255,255,255,180); border: none; spacing: 3px; padding: 4px; }
     QToolBar::separator { background: rgba(0,0,0,24); width: 1px; height: 1px; margin: 6px; }
+    QScrollArea#AnnotationToolbarGroups, QWidget#AnnotationToolbarContent { background: transparent; border: none; }
+    QFrame[glassRole="toolbarSeparator"] { background: rgba(0,0,0,24); border: none; }
     QToolBar#yoloModelDevelopmentNavigation {
         background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 rgba(255,255,255,220), stop:1 rgba(245,245,245,135));
         border-right: 1px solid rgba(255,255,255,225); spacing: 5px; padding: 12px 6px; }
@@ -218,6 +220,7 @@ def _dark_widget_stylesheet():
     QMenu { background: #303032; color: #f5f5f7; border-color: #48484a; }
     QMenu::item:selected, QMenuBar::item:selected { background: #355579; color: #ffffff; }
     QMenu::separator, QToolBar::separator { background: rgba(255,255,255,30); }
+    QFrame[glassRole="toolbarSeparator"] { background: rgba(255,255,255,30); }
     QDockWidget { background: rgba(44,44,46,180); }
     QDockWidget::title { background: rgba(55,55,58,200); color: #f5f5f7; }
     QMainWindow::separator, QSplitter::handle { background: rgba(44,44,46,120); }
