@@ -22,7 +22,6 @@ from PyQt5.QtWidgets import (
     QDoubleSpinBox,
     QFrame,
     QFileDialog,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QMessageBox,
@@ -61,6 +60,7 @@ from yolo_backprop.model_development.gui.widgets import (
     progress_bar,
     resizable_card,
     scroll_area,
+    section_label,
     simple_combo,
     spinner,
     tiny_btn,
@@ -208,27 +208,30 @@ class TrainTab(QWidget):
         self.tr_device.setStyleSheet(COMBO_STYLE)
         self.tr_device.currentIndexChanged.connect(self._on_device_selected)
 
-        grid = QGridLayout()
-        grid.setSpacing(12)
-        for index, (lbl_text, i18n_key, wgt) in enumerate([
-            ("Epochs", "train.field.epochs", self.tr_epochs),
-            ("Imgsz", "train.field.imgsz", self.tr_imgsz),
-            ("Batch", "train.field.batch", self.tr_batch),
-            ("Device", "train.field.device", self.tr_device),
-        ]):
-            col = QVBoxLayout()
-            col.setSpacing(4)
-            col.addWidget(field_label(lbl_text, i18n_key=i18n_key))
-            col.addWidget(wgt)
-            grid.addLayout(col, index // 2, index % 2)
-        grid.setColumnStretch(0, 1)
-        grid.setColumnStretch(1, 1)
-        lay2.addLayout(grid)
-        lay2.addSpacing(10)
+        def parameter_row(label_key, control, *, numeric=False):
+            """Keep names on the left and compact, aligned controls on the right."""
+            row = QHBoxLayout()
+            row.setSpacing(16)
+            label = field_label("", i18n_key=label_key)
+            label.setWordWrap(True)
+            label.setBuddy(control)
+            row.addWidget(label, 1)
+            control.setFixedWidth(152)
+            if numeric:
+                control.setAlignment(Qt.AlignRight)
+            row.addWidget(control, 0, Qt.AlignRight | Qt.AlignVCenter)
+            return row
 
-        lay2.addWidget(field_label("实验名称", i18n_key="train.field.exp_name"))
+        for key, control in (
+            ("train.field.epochs", self.tr_epochs),
+            ("train.field.imgsz", self.tr_imgsz),
+            ("train.field.batch", self.tr_batch),
+        ):
+            lay2.addLayout(parameter_row(key, control, numeric=True))
+        lay2.addLayout(parameter_row("train.field.device", self.tr_device))
+
         self.tr_exp = input_(min_width=120)
-        lay2.addWidget(self.tr_exp)
+        lay2.addLayout(parameter_row("train.field.exp_name", self.tr_exp))
 
         # ── 高级参数（可折叠）──
         def _adv_spin(default, min_v, max_v, step, i18n_key):
@@ -244,28 +247,18 @@ class TrainTab(QWidget):
             s.setStyleSheet(SPINNER_STYLE)
             return s
 
-        def _adv_row(label_key, widget):
-            """高级参数行：标签 + 微调框。"""
-            row = QVBoxLayout()
-            row.setSpacing(4)
-            lbl = field_label("", i18n_key=label_key)
-            lbl.setWordWrap(True)
-            row.addWidget(lbl)
-            row.addWidget(widget)
-            return row
-
         lay2.addSpacing(6)
         coll, self._adv_toggle, self._adv_content, adv_lay = collapsible_section(
             "高级参数", i18n_key="train.adv.title")
         lay2.addWidget(coll)
 
-        adv_grid = QHBoxLayout()
+        adv_grid = QVBoxLayout()
         adv_grid.setSpacing(20)
 
-        # 学习率 & 优化器列
+        # Each advanced group uses the same full-width rows as basic parameters.
         col_lr = QVBoxLayout()
-        col_lr.setSpacing(4)
-        col_lr.addWidget(field_label("学习率 & 优化器", i18n_key="train.adv.lr_opt"))
+        col_lr.setSpacing(8)
+        col_lr.addWidget(section_label("学习率 & 优化器", i18n_key="train.adv.lr_opt"))
         self.adv_lr0 = _adv_spin(0.0005, 0.0, 0.1, 0.0001, "train.adv.lr0")
         self.adv_lrf = _adv_spin(0.01, 0.0, 1.0, 0.001, "train.adv.lrf")
         self.adv_momentum = _adv_spin(0.937, 0.0, 1.0, 0.001, "train.adv.momentum")
@@ -286,16 +279,15 @@ class TrainTab(QWidget):
             ("train.adv.lr0", self.adv_lr0), ("train.adv.lrf", self.adv_lrf),
             ("train.adv.momentum", self.adv_momentum), ("train.adv.weight_decay", self.adv_weight_decay),
         ]:
-            col_lr.addLayout(_adv_row(lbl_key, w))
-        col_lr.addLayout(_adv_row("train.adv.optimizer", self.adv_optimizer))
+            col_lr.addLayout(parameter_row(lbl_key, w, numeric=True))
+        col_lr.addLayout(parameter_row("train.adv.optimizer", self.adv_optimizer))
         col_lr.addWidget(self.adv_cos_lr)
-        col_lr.addStretch()
         adv_grid.addLayout(col_lr)
 
-        # 正则化 & 策略列
+        # Regularization and scheduling.
         col_reg = QVBoxLayout()
-        col_reg.setSpacing(4)
-        col_reg.addWidget(field_label("正则化 & 策略", i18n_key="train.adv.reg_strategy"))
+        col_reg.setSpacing(8)
+        col_reg.addWidget(section_label("正则化 & 策略", i18n_key="train.adv.reg_strategy"))
         self.adv_close_mosaic = _adv_spin(10, 0, 100, 1, "train.adv.close_mosaic")
         self.adv_multi_scale = _adv_spin(0.5, 0.0, 1.0, 0.1, "train.adv.multi_scale")
         self.adv_dropout = _adv_spin(0.0, 0.0, 0.5, 0.05, "train.adv.dropout")
@@ -311,8 +303,7 @@ class TrainTab(QWidget):
             ("train.adv.warmup_epochs", self.adv_warmup_epochs),
             ("train.adv.warmup_momentum", self.adv_warmup_momentum),
         ]:
-            col_reg.addLayout(_adv_row(lbl_key, w))
-        col_reg.addStretch()
+            col_reg.addLayout(parameter_row(lbl_key, w, numeric=True))
         adv_grid.addLayout(col_reg)
 
         adv_lay.addLayout(adv_grid)

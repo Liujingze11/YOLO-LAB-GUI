@@ -4,6 +4,8 @@
 >
 > Repository: [YOLO-LAB-GUI](https://github.com/Liujingze11/YOLO-LAB-GUI). The native workbench is developed directly on `main`, the only maintained branch; the local checkout is named `YOLO-LAB-GUI`. The previous GUI / Electron checkout is preserved in the local history archive.
 >
+> **Hyperparameter rows (1.5.9):** basic and advanced parameters use left-aligned names and compact, equal-width controls on the right. Numeric values align right while retaining keyboard edits and step arrows; long labels wrap within the configuration column. [Screenshots and verification](docs/superpowers/verification/2026-12-03-hyperparameter-rows/README.md).
+>
 > **Model training layout (1.5.8):** navigation, page titles and shortcut settings use Model training. Configuration scrolls independently on the left; curves and training logs have a dedicated monitor on the right. Run controls, presets and progress stay visible, with action groups wrapping when translated labels need more width. Output directories, advanced parameters and augmentation fold without losing values. Theme changes no longer duplicate chart legends. [Screenshots and verification](docs/superpowers/verification/2026-12-02-model-training/README.md).
 >
 > **Native glass appearance:** neutral gray/white surfaces, black/gray text, translucent panels, rounded controls and restrained blue selection across the home, screening, annotation and model pages. The sidebar keeps Home and the three functional pages. Duplicate Workspace buttons are removed; project switching uses Home. Existing controls retain their areas and behavior, with the model pages still supporting dark mode. [Screenshots and verification](docs/superpowers/verification/2026-11-02-neutral-glass/README.md).
@@ -35,7 +37,7 @@ python -m pip install -e '.[yolo]'
 # Installed console command: yolo-backprop
 ```
 
-The application is **YOLO-BACKPROP**, the repository is **YOLO-LAB-GUI**, and the Python package is `yolo_backprop`. The current version is **1.5.8**.
+The application is **YOLO-BACKPROP**, the repository is **YOLO-LAB-GUI**, and the Python package is `yolo_backprop`. The current version is **1.5.9**.
 
 `run-isat.sh` and `ISAT_PYTHON` remain compatibility entry points. Default categories live in `yolo_backprop/categories.yaml`; personal software settings are preserved. Model settings prefer `YOLO_BACKPROP_MODEL_DATA_DIR`, with support for the legacy variable and existing data directory. ISAT JSON / isat.yaml annotations and installed legacy plugins remain supported.
 

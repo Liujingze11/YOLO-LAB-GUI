@@ -1,0 +1,21 @@
+Warning: Ignoring XDG_SESSION_TYPE=wayland on Gnome. Use QT_QPA_PLATFORM=wayland to run on Wayland anyway.
+test_long_paths_and_expanded_fields_use_one_configuration_scroll (tests.model_development.test_training_layout.TrainingLayoutTests) ... ok
+test_monitor_and_actions_fit_small_window_and_translations (tests.model_development.test_training_layout.TrainingLayoutTests) ... ok
+test_monitor_tabs_preserve_live_metrics_and_log (tests.model_development.test_training_layout.TrainingLayoutTests) ... ok
+test_theme_switch_does_not_duplicate_curves_or_lose_metrics (tests.model_development.test_training_layout.TrainingLayoutTests) ... ok
+test_workspace_and_shortcuts_use_model_training_name (tests.model_development.test_training_layout.TrainingLayoutTests) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 9.876s
+
+OK
+loading plugins
+loaded plugin:  AutoAnnotatePlugin
+loading plugins
+loaded plugin:  AutoAnnotatePlugin
+loading plugins
+loaded plugin:  AutoAnnotatePlugin
+loading plugins
+loaded plugin:  AutoAnnotatePlugin
+loading plugins
+loaded plugin:  AutoAnnotatePlugin

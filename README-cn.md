@@ -6,6 +6,8 @@
 >
 > 原生 PyQt5 工作台左侧提供“数据筛选 / 数据标注 / 模型训练”导航。标注界面基于 ISAT 扩展；模型训练包含训练、推理、模型导出、日志结果、工具和设置。可从当前已保存标注生成独立 YOLO 数据集并直接用于训练。
 >
+> **超参数排版（1.5.9）**：基础与高级超参数统一为左侧名称、右侧等宽调节框，数值右对齐，保留键盘输入和步进箭头。中文显示训练轮数、图像尺寸、批次大小和计算设备；长标签可换行。[界面与验证](docs/superpowers/verification/2026-12-03-hyperparameter-rows/README.md)。
+>
 > **模型训练布局（1.5.8）**：侧栏、页标题和快捷键设置统一使用“模型训练”。左侧配置单独滚动，右侧切换训练曲线和训练日志；底部开始、停止、预设与进度保持可见。输出目录、高级参数和数据增强可折叠，较窄窗口中的长按钮自动换行。修复主题切换时图例重复叠加的问题。[界面与验证](docs/superpowers/verification/2026-12-02-model-training/README.md)。
 >
 > **玻璃外观**：首页、筛选、标注及模型训练统一使用灰白底色、黑灰文字、半透明面板、圆角和少量蓝色选中态。侧栏保留返回首页和三个功能入口，移除重复的“工作空间”。现有按钮区域和功能保留，模型页仍可切换深色。[界面与验证](docs/superpowers/verification/2026-11-02-neutral-glass/README.md)。
@@ -37,7 +39,7 @@ python -m pip install -e '.[yolo]'
 # 安装后的命令：yolo-backprop
 ```
 
-应用名为 **YOLO-BACKPROP**，仓库为 **YOLO-LAB-GUI**，Python 主包为 `yolo_backprop`。当前版本为 **1.5.8**。
+应用名为 **YOLO-BACKPROP**，仓库为 **YOLO-LAB-GUI**，Python 主包为 `yolo_backprop`。当前版本为 **1.5.9**。
 
 `run-isat.sh` 和 `ISAT_PYTHON` 仅保留为旧入口兼容。默认类别配置为 `yolo_backprop/categories.yaml`；个人软件设置原样保留。模型设置优先使用 `YOLO_BACKPROP_MODEL_DATA_DIR`，兼容旧变量及旧数据目录。旧标注的 ISAT JSON / isat.yaml 和已安装插件继续可用。
 
