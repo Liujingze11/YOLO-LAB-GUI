@@ -3,7 +3,7 @@
 """
 from __future__ import annotations
 
-from PyQt5.QtCore import QEasingCurve, QPropertyAnimation, Qt
+from PyQt5.QtCore import QEasingCurve, QPropertyAnimation, QRect, QSize, Qt
 from PyQt5.QtGui import QColor
 from PyQt5.QtWidgets import (
     QComboBox,
@@ -11,6 +11,7 @@ from PyQt5.QtWidgets import (
     QGraphicsDropShadowEffect,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QLineEdit,
     QProgressBar,
     QPushButton,
@@ -67,6 +68,78 @@ def card(parent: QWidget | None = None) -> tuple[QWidget, QVBoxLayout]:
 
 
 CARD_HEADER_HEIGHT = 40
+
+
+class WrappingParameterLayout(QLayout):
+    """Equal-width inline fields that wrap as the configuration column narrows."""
+
+    def __init__(self, max_columns=2):
+        super().__init__()
+        self._items = []
+        self._max_columns = max_columns
+        self.setContentsMargins(0, 0, 0, 0)
+        self.setSpacing(8)
+
+    def addItem(self, item):
+        self._items.append(item)
+        self.invalidate()
+
+    def count(self):
+        return len(self._items)
+
+    def itemAt(self, index):
+        return self._items[index] if 0 <= index < len(self._items) else None
+
+    def takeAt(self, index):
+        if 0 <= index < len(self._items):
+            item = self._items.pop(index)
+            self.invalidate()
+            return item
+        return None
+
+    def expandingDirections(self):
+        return Qt.Horizontal
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, width):
+        return self._arrange(QRect(0, 0, width, 0), measure_only=True)
+
+    def minimumSize(self):
+        size = QSize()
+        for item in self._items:
+            size = size.expandedTo(item.minimumSize())
+        return size
+
+    def sizeHint(self):
+        width = max((item.sizeHint().width() for item in self._items), default=0)
+        width = width * self._max_columns + self.spacing() * (self._max_columns - 1)
+        return QSize(width, self.heightForWidth(width))
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        self._arrange(rect, measure_only=False)
+
+    def _arrange(self, rect, *, measure_only):
+        if not self._items:
+            return 0
+        gap = self.spacing()
+        preferred = max(item.sizeHint().width() for item in self._items)
+        columns = min(self._max_columns, len(self._items),
+                      max(1, (rect.width() + gap) // (preferred + gap)))
+        cell_width = max(0, (rect.width() - gap * (columns - 1)) // columns)
+        y = rect.y()
+        for start in range(0, len(self._items), columns):
+            row = self._items[start:start + columns]
+            height = max(max(item.sizeHint().height(), item.heightForWidth(cell_width))
+                         for item in row)
+            if not measure_only:
+                for column, item in enumerate(row):
+                    item.setGeometry(QRect(rect.x() + column * (cell_width + gap),
+                                           y, cell_width, height))
+            y += height + gap
+        return y - rect.y() - gap
 
 
 class FoldableCard(QWidget):

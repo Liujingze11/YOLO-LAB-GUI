@@ -49,6 +49,7 @@ from yolo_backprop.model_development.gui.styles import (
 )
 from yolo_backprop.model_development.core.training import list_experiments
 from yolo_backprop.model_development.gui.widgets import (
+    WrappingParameterLayout,
     btn,
     collapsible_section,
     danger_btn,
@@ -198,6 +199,9 @@ class TrainTab(QWidget):
 
         # ── Panel 2: 超参数 ──
         card2, header2, lay2 = resizable_card("超参数", i18n_key="train.card.hyperparams", natural_height=True)
+        self.hyperparameters_card = card2
+        # Wrapped rows must be allowed to grow beyond their unwrapped size hint.
+        card2.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
 
         self.tr_epochs = spinner(1, 100000, 150, 100)
         self.tr_imgsz = spinner(32, 4096, 640, 100)
@@ -208,30 +212,37 @@ class TrainTab(QWidget):
         self.tr_device.setStyleSheet(COMBO_STYLE)
         self.tr_device.currentIndexChanged.connect(self._on_device_selected)
 
-        def parameter_row(label_key, control, *, numeric=False):
-            """Keep names on the left and compact, aligned controls on the right."""
-            row = QHBoxLayout()
-            row.setSpacing(16)
+        def parameter_field(label_key, control, *, numeric=False, width=136):
+            """Keep each label beside its value, even when the group wraps."""
+            field = QWidget()
+            row = QHBoxLayout(field)
+            row.setContentsMargins(0, 0, 0, 0)
+            row.setSpacing(6)
             label = field_label("", i18n_key=label_key)
             label.setWordWrap(True)
             label.setBuddy(control)
             row.addWidget(label, 1)
-            control.setFixedWidth(152)
+            control.ensurePolished()
+            control.setFixedWidth(max(width, control.minimumSizeHint().width()))
             if numeric:
                 control.setAlignment(Qt.AlignRight)
             row.addWidget(control, 0, Qt.AlignRight | Qt.AlignVCenter)
-            return row
+            return field
 
+        basic_fields = WrappingParameterLayout(max_columns=3)
         for key, control in (
             ("train.field.epochs", self.tr_epochs),
             ("train.field.imgsz", self.tr_imgsz),
             ("train.field.batch", self.tr_batch),
         ):
-            lay2.addLayout(parameter_row(key, control, numeric=True))
-        lay2.addLayout(parameter_row("train.field.device", self.tr_device))
+            basic_fields.addWidget(parameter_field(key, control, numeric=True, width=94))
+        lay2.addLayout(basic_fields)
 
         self.tr_exp = input_(min_width=120)
-        lay2.addLayout(parameter_row("train.field.exp_name", self.tr_exp))
+        identity_fields = WrappingParameterLayout()
+        identity_fields.addWidget(parameter_field("train.field.device", self.tr_device))
+        identity_fields.addWidget(parameter_field("train.field.exp_name", self.tr_exp))
+        lay2.addLayout(identity_fields)
 
         # ── 高级参数（可折叠）──
         def _adv_spin(default, min_v, max_v, step, i18n_key):
@@ -250,12 +261,13 @@ class TrainTab(QWidget):
         lay2.addSpacing(6)
         coll, self._adv_toggle, self._adv_content, adv_lay = collapsible_section(
             "高级参数", i18n_key="train.adv.title")
+        self._adv_content.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         lay2.addWidget(coll)
 
         adv_grid = QVBoxLayout()
-        adv_grid.setSpacing(20)
+        adv_grid.setSpacing(16)
 
-        # Each advanced group uses the same full-width rows as basic parameters.
+        # Advanced fields share compact two-column rows with responsive wrapping.
         col_lr = QVBoxLayout()
         col_lr.setSpacing(8)
         col_lr.addWidget(section_label("学习率 & 优化器", i18n_key="train.adv.lr_opt"))
@@ -275,13 +287,17 @@ class TrainTab(QWidget):
         self.adv_cos_lr.setProperty("themeClass", "checkbox")
         self.adv_cos_lr.setStyleSheet(CHECKBOX_STYLE)
 
+        lr_fields = WrappingParameterLayout()
         for lbl_key, w in [
             ("train.adv.lr0", self.adv_lr0), ("train.adv.lrf", self.adv_lrf),
             ("train.adv.momentum", self.adv_momentum), ("train.adv.weight_decay", self.adv_weight_decay),
         ]:
-            col_lr.addLayout(parameter_row(lbl_key, w, numeric=True))
-        col_lr.addLayout(parameter_row("train.adv.optimizer", self.adv_optimizer))
-        col_lr.addWidget(self.adv_cos_lr)
+            lr_fields.addWidget(parameter_field(lbl_key, w, numeric=True, width=104))
+        col_lr.addLayout(lr_fields)
+        optimizer_fields = WrappingParameterLayout()
+        optimizer_fields.addWidget(parameter_field("train.adv.optimizer", self.adv_optimizer, width=104))
+        optimizer_fields.addWidget(self.adv_cos_lr)
+        col_lr.addLayout(optimizer_fields)
         adv_grid.addLayout(col_lr)
 
         # Regularization and scheduling.
@@ -295,6 +311,7 @@ class TrainTab(QWidget):
         self.adv_warmup_epochs = _adv_spin(3.0, 0.0, 50.0, 0.5, "train.adv.warmup_epochs")
         self.adv_warmup_momentum = _adv_spin(0.8, 0.0, 1.0, 0.05, "train.adv.warmup_momentum")
 
+        reg_fields = WrappingParameterLayout()
         for lbl_key, w in [
             ("train.adv.close_mosaic", self.adv_close_mosaic),
             ("train.adv.multi_scale", self.adv_multi_scale),
@@ -303,7 +320,8 @@ class TrainTab(QWidget):
             ("train.adv.warmup_epochs", self.adv_warmup_epochs),
             ("train.adv.warmup_momentum", self.adv_warmup_momentum),
         ]:
-            col_reg.addLayout(parameter_row(lbl_key, w, numeric=True))
+            reg_fields.addWidget(parameter_field(lbl_key, w, numeric=True, width=104))
+        col_reg.addLayout(reg_fields)
         adv_grid.addLayout(col_reg)
 
         adv_lay.addLayout(adv_grid)
