@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from PyQt5.QtCore import QEasingCurve, QPropertyAnimation, QRect, QSize, Qt
-from PyQt5.QtGui import QColor
+from PyQt5.QtGui import QColor, QPalette
 from PyQt5.QtWidgets import (
     QComboBox,
     QFrame,
@@ -19,6 +19,9 @@ from PyQt5.QtWidgets import (
     QSizePolicy,
     QSpinBox,
     QSplitter,
+    QStyle,
+    QStyleOptionComboBox,
+    QStylePainter,
     QTextEdit,
     QToolButton,
     QVBoxLayout,
@@ -68,6 +71,31 @@ def card(parent: QWidget | None = None) -> tuple[QWidget, QVBoxLayout]:
 
 
 CARD_HEADER_HEIGHT = 40
+
+
+class CenteredComboBox(QComboBox):
+    """Center the selected label without changing native selection behavior."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.currentTextChanged.connect(self.setToolTip)
+        self.model().rowsInserted.connect(self._align_items)
+
+    def _align_items(self, parent, first, last):
+        for row in range(first, last + 1):
+            index = self.model().index(row, self.modelColumn(), parent)
+            self.model().setData(index, Qt.AlignCenter, Qt.TextAlignmentRole)
+
+    def paintEvent(self, event):
+        option = QStyleOptionComboBox()
+        self.initStyleOption(option)
+        painter = QStylePainter(self)
+        painter.drawComplexControl(QStyle.CC_ComboBox, option)
+        text_rect = self.style().subControlRect(
+            QStyle.CC_ComboBox, option, QStyle.SC_ComboBoxEditField, self)
+        text = self.fontMetrics().elidedText(option.currentText, Qt.ElideRight, text_rect.width())
+        painter.drawItemText(text_rect, Qt.AlignCenter, option.palette,
+                             self.isEnabled(), text, QPalette.ButtonText)
 
 
 class WrappingParameterLayout(QLayout):
@@ -412,10 +440,11 @@ def scroll_area(widget: QWidget, parent: QWidget | None = None,
 
 
 def simple_combo(min_width: int = 120, font_size: int = 12,
-                 parent: QWidget | None = None, i18n_key: str | None = None) -> QComboBox:
+                 parent: QWidget | None = None, i18n_key: str | None = None,
+                 *, centered: bool = False) -> QComboBox:
     """通用下拉框（无 down-arrow 覆盖）。"""
     from yolo_backprop.model_development.gui.styles import COMBO_SIMPLE_STYLE
-    cb = QComboBox(parent)
+    cb = CenteredComboBox(parent) if centered else QComboBox(parent)
     cb.setMinimumWidth(min_width)
     cb.setProperty("i18nKey", i18n_key or "")
     cb.setProperty("themeClass", "combo_simple")

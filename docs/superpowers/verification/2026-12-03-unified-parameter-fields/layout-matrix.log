@@ -1,0 +1,18 @@
+Warning: Ignoring XDG_SESSION_TYPE=wayland on Gnome. Use QT_QPA_PLATFORM=wayland to run on Wayland anyway.
+loading plugins
+loaded plugin:  AutoAnnotatePlugin
+Basic card: PyQt5.QtCore.QSize(506, 187) ; four parameters in two aligned rows.
+zh (980, 720) : inline fields fit, without overlaps or horizontal scrolling.
+zh (1100, 760) : inline fields fit, without overlaps or horizontal scrolling.
+zh (1440, 1000) : inline fields fit, without overlaps or horizontal scrolling.
+en (980, 720) : inline fields fit, without overlaps or horizontal scrolling.
+en (1100, 760) : inline fields fit, without overlaps or horizontal scrolling.
+en (1440, 1000) : inline fields fit, without overlaps or horizontal scrolling.
+fr (980, 720) : inline fields fit, without overlaps or horizontal scrolling.
+fr (1100, 760) : inline fields fit, without overlaps or horizontal scrolling.
+fr (1440, 1000) : inline fields fit, without overlaps or horizontal scrolling.
+es (980, 720) : inline fields fit, without overlaps or horizontal scrolling.
+es (1100, 760) : inline fields fit, without overlaps or horizontal scrolling.
+es (1440, 1000) : inline fields fit, without overlaps or horizontal scrolling.
+29 parameter controls share 112x36 dimensions; centered inputs and native combo keyboard selection verified.
+Captured light/dark, basic/advanced and small translated rows; config values preserved.

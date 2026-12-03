@@ -49,6 +49,7 @@ from yolo_backprop.model_development.gui.styles import (
 )
 from yolo_backprop.model_development.core.training import list_experiments
 from yolo_backprop.model_development.gui.widgets import (
+    CenteredComboBox,
     WrappingParameterLayout,
     btn,
     collapsible_section,
@@ -206,13 +207,18 @@ class TrainTab(QWidget):
         self.tr_epochs = spinner(1, 100000, 150, 100)
         self.tr_imgsz = spinner(32, 4096, 640, 100)
         self.tr_batch = spinner(1, 1024, 16, 100)
-        self.tr_device = QComboBox()
+        self.tr_device = CenteredComboBox()
         self.tr_device.setMinimumWidth(100)
         self.tr_device.setProperty("themeClass", "combo")
         self.tr_device.setStyleSheet(COMBO_STYLE)
         self.tr_device.currentIndexChanged.connect(self._on_device_selected)
 
-        def parameter_field(label_key, control, *, numeric=False, width=136):
+        def format_parameter(control):
+            control.setFixedSize(112, 36)
+            if not isinstance(control, QComboBox):
+                control.setAlignment(Qt.AlignCenter)
+
+        def parameter_field(label_key, control):
             """Keep each label beside its value, even when the group wraps."""
             field = QWidget()
             row = QHBoxLayout(field)
@@ -222,27 +228,19 @@ class TrainTab(QWidget):
             label.setWordWrap(True)
             label.setBuddy(control)
             row.addWidget(label, 1)
-            control.ensurePolished()
-            control.setFixedWidth(max(width, control.minimumSizeHint().width()))
-            if numeric:
-                control.setAlignment(Qt.AlignRight)
+            format_parameter(control)
             row.addWidget(control, 0, Qt.AlignRight | Qt.AlignVCenter)
             return field
 
-        basic_fields = WrappingParameterLayout(max_columns=3)
+        basic_fields = WrappingParameterLayout()
         for key, control in (
             ("train.field.epochs", self.tr_epochs),
             ("train.field.imgsz", self.tr_imgsz),
             ("train.field.batch", self.tr_batch),
+            ("train.field.device", self.tr_device),
         ):
-            basic_fields.addWidget(parameter_field(key, control, numeric=True, width=94))
+            basic_fields.addWidget(parameter_field(key, control))
         lay2.addLayout(basic_fields)
-
-        self.tr_exp = input_(min_width=120)
-        identity_fields = WrappingParameterLayout()
-        identity_fields.addWidget(parameter_field("train.field.device", self.tr_device))
-        identity_fields.addWidget(parameter_field("train.field.exp_name", self.tr_exp))
-        lay2.addLayout(identity_fields)
 
         # ── 高级参数（可折叠）──
         def _adv_spin(default, min_v, max_v, step, i18n_key):
@@ -276,7 +274,7 @@ class TrainTab(QWidget):
         self.adv_momentum = _adv_spin(0.937, 0.0, 1.0, 0.001, "train.adv.momentum")
         self.adv_weight_decay = _adv_spin(0.0005, 0.0, 0.1, 0.0001, "train.adv.weight_decay")
 
-        self.adv_optimizer = simple_combo(min_width=120, font_size=13)
+        self.adv_optimizer = simple_combo(min_width=120, font_size=13, centered=True)
         self.adv_optimizer.addItems(["AdamW", "SGD", "Adam", "RMSProp"])
         self.adv_optimizer.setCurrentText("AdamW")
         self.adv_optimizer.setProperty("i18nKey", "train.adv.optimizer")
@@ -292,10 +290,10 @@ class TrainTab(QWidget):
             ("train.adv.lr0", self.adv_lr0), ("train.adv.lrf", self.adv_lrf),
             ("train.adv.momentum", self.adv_momentum), ("train.adv.weight_decay", self.adv_weight_decay),
         ]:
-            lr_fields.addWidget(parameter_field(lbl_key, w, numeric=True, width=104))
+            lr_fields.addWidget(parameter_field(lbl_key, w))
         col_lr.addLayout(lr_fields)
         optimizer_fields = WrappingParameterLayout()
-        optimizer_fields.addWidget(parameter_field("train.adv.optimizer", self.adv_optimizer, width=104))
+        optimizer_fields.addWidget(parameter_field("train.adv.optimizer", self.adv_optimizer))
         optimizer_fields.addWidget(self.adv_cos_lr)
         col_lr.addLayout(optimizer_fields)
         adv_grid.addLayout(col_lr)
@@ -320,7 +318,7 @@ class TrainTab(QWidget):
             ("train.adv.warmup_epochs", self.adv_warmup_epochs),
             ("train.adv.warmup_momentum", self.adv_warmup_momentum),
         ]:
-            reg_fields.addWidget(parameter_field(lbl_key, w, numeric=True, width=104))
+            reg_fields.addWidget(parameter_field(lbl_key, w))
         col_reg.addLayout(reg_fields)
         adv_grid.addLayout(col_reg)
 
@@ -341,6 +339,7 @@ class TrainTab(QWidget):
             s.setProperty("i18nKey", i18n_key)
             s.setProperty("themeClass", "spinner")
             s.setStyleSheet(SPINNER_STYLE)
+            format_parameter(s)
             return s
 
         def _aug_row(label_key, widget):
@@ -425,6 +424,11 @@ class TrainTab(QWidget):
 
         # ── Panel 4: 训练模式 ──
         card3, header3, lay3 = resizable_card("训练模式", i18n_key="train.card.mode", natural_height=True)
+        self.training_mode_card = card3
+        self.tr_exp = input_()
+        self.tr_exp.textChanged.connect(self.tr_exp.setToolTip)
+        lay3.addWidget(parameter_field("train.field.exp_name", self.tr_exp))
+        lay3.addSpacing(4)
 
         self.rb_new = QRadioButton(tr("train.rb.new"))
         self.rb_new.setProperty("i18nKey", "train.rb.new")
