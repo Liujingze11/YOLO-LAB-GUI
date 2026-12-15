@@ -1,4 +1,6 @@
 """Native integration of annotation, screening and model development."""
+from pathlib import Path
+
 from PyQt5 import QtCore, QtGui, QtWidgets
 from yolo_backprop import __version__
 from yolo_backprop.ui_theme import navigation_icon, apply_window_theme
@@ -244,14 +246,22 @@ class ModelDevelopmentController(QtCore.QObject):
             self.screening_widget.before_import = lambda: self._can_replace_annotation(False)
             self.screening_widget.before_save = self._can_save_screening
             self.screening_widget.category_provider = lambda: copy.deepcopy(self.window.cfg.get('label', []))
+            self.screening_widget.live_annotations = self._live_annotations
             self.screening_widget.project_ready.connect(self.open_screened_project)
             self.screening_widget.project_saved.connect(self._refresh_screened_annotation)
             self.workspace_home.configure_screening(self.screening_widget)
             self.stack.addWidget(self.screening_widget)
         self._show_workspace(self.screening_widget, self.screening_action)
 
+    def _live_annotations(self, path):
+        w = self.window
+        if (w.saved or w.current_label is None or not w.load_finished
+                or path != Path(w.image_root) / w.files_list[w.current_index]):
+            return None
+        return [(polygon.category, polygon.mapToScene(QtGui.QPolygonF(polygon.points)))
+                for polygon in sorted(w.polygons, key=lambda p: p.zValue()) if not polygon.is_drawing]
+
     def _can_save_screening(self):
-        from pathlib import Path
         page = self.screening_widget
         if not page or not page.session or not self.window.image_root: return True
         if Path(self.window.image_root).resolve() != page.session.root: return True
@@ -261,21 +271,25 @@ class ModelDevelopmentController(QtCore.QObject):
             return False
         return True
 
-    def _refresh_screened_annotation(self, result):
-        from pathlib import Path
+    def _reset_annotation_cache(self):
         w = self.window
-        if not w.image_root or Path(w.image_root).resolve() != Path(result['image_root']): return
-        current = w.files_list[w.current_index] if 0 <= w.current_index < len(w.files_list) else None
-        w.files_list = list(result['files'])
-        w.current_index = w.files_list.index(current) if current in w.files_list else 0
         encoder = getattr(w, 'seganythread', None)
         if encoder is not None:
             encoder.results_dict.clear(); encoder.index = None
         if w.use_segment_anything_video and getattr(w, 'segany_video', None):
             w.segany_video.inference_state = {}
         self._viewport = None
+
+    def _refresh_screened_annotation(self, result):
+        w = self.window
+        if self._waiting_close or not w.image_root or Path(w.image_root).resolve() != Path(result['image_root']): return
+        current = w.files_list[w.current_index] if 0 <= w.current_index < len(w.files_list) else None
+        w.files_list = list(result['files'])
+        w.current_index = w.files_list.index(current) if current in w.files_list else 0
+        self._reset_annotation_cache()
         w.files_dock_widget.update_widget()
-        w.show_image(w.current_index)
+        if w.load_finished or self._annotation:
+            w.show_image(w.current_index)
 
     def _show_workspace(self, page, action):
         self.navigation.show()
@@ -300,17 +314,19 @@ class ModelDevelopmentController(QtCore.QObject):
         self._annotation = False
         action.setChecked(True)
 
-    def _can_replace_annotation(self, ask_unsaved=True):
+    def _can_replace_annotation(self, ask_unsaved=True, *, silent=False):
         from yolo_backprop.configs import STATUSMode
         w = self.window
         if self._waiting_close: return False
         for name in ('init_segany_thread', 'seganythread', 'segany_video_thread'):
             worker = getattr(w, name, None)
             if worker is not None and worker.isRunning():
-                QtWidgets.QMessageBox.warning(w, '数据筛选', 'SAM 正在加载、编码或传播，请等待完成后再导入。')
+                if not silent:
+                    QtWidgets.QMessageBox.warning(w, '数据筛选', 'SAM 正在加载、编码或传播，请等待完成后再导入。')
                 return False
         if w.scene.current_graph is not None and w.scene.mode in (STATUSMode.CREATE, STATUSMode.REPAINT):
-            QtWidgets.QMessageBox.warning(w, '数据筛选', '请先完成或取消正在绘制的轮廓，再导入新项目。')
+            if not silent:
+                QtWidgets.QMessageBox.warning(w, '数据筛选', '请先完成或取消正在绘制的轮廓，再导入新项目。')
             return False
         if ask_unsaved and not w.saved:
             answer = QtWidgets.QMessageBox.question(w, '未保存的标注', '导入新项目之前，是否保存当前标注？',
@@ -322,8 +338,14 @@ class ModelDevelopmentController(QtCore.QObject):
                 if not w.saved: return False
         return True
 
+    def sync_screened_project(self, session, *, restore=False, index=0):
+        page = self.screening_widget
+        if not page or page.session is not session or not session.project_root: return
+        if not self.window.saved or not self._can_replace_annotation(False, silent=True): return
+        self._bind_screened_project(session.root, session.project_root / 'json',
+                                    [item.name for item in session.items], restore, index)
+
     def open_screened_project(self, result):
-        from pathlib import Path
         w = self.window
         images, labels = Path(result['image_root']), Path(result['label_root'])
         files = result['files']
@@ -331,30 +353,30 @@ class ModelDevelopmentController(QtCore.QObject):
             QtWidgets.QMessageBox.warning(w, '数据筛选', '筛选项目文件已变化，请重新生成项目。')
             return False
         if not self._can_replace_annotation(): return False
+        return self._bind_screened_project(images, labels, files, True, 0)
+
+    def _bind_screened_project(self, images, labels, files, activate, index):
+        w = self.window
         config = labels / 'isat.yaml'
         if not config.exists(): w.save_cfg(str(config))
-        encoder = getattr(w, 'seganythread', None)
-        if encoder is not None:
-            encoder.results_dict.clear()
-            encoder.index = None
-        if w.use_segment_anything_video and getattr(w, 'segany_video', None):
-            w.segany_video.inference_state = {}
+        self._reset_annotation_cache()
+        w.saved = True
+        # reload_cfg normally reopens the current image. Never read the previous
+        # project's filename from the new directory or start SAM behind screening.
+        w.current_index = None
         w.image_root, w.label_root = str(images), str(labels)
         w.config_file = str(config)
         w.reload_cfg()
         w.files_list = list(files)
-        w.current_index = 0
-        w.saved = True
+        w.current_index = index if type(index) is int and 0 <= index < len(files) else 0
         w.actionImages_dir.setStatusTip('Image root: ' + str(images))
         w.actionLabel_dir.setStatusTip(w.actionLabel_dir.toolTip())
         w.files_dock_widget.update_widget()
-        self._viewport = None
-        self.show_annotation()
-        w.show_image(0)
+        if activate: self._show_annotation_page()
+        w.show_image(w.current_index if self._annotation else -1)
         return True
 
     def import_annotations(self):
-        from pathlib import Path
         from yolo_backprop.data_screening.workspace import Workspace, WorkspaceSettings, is_dirty
         from yolo_backprop.widgets.annotation_import_dialog import AnnotationImportDialog
         w = self.window
@@ -402,7 +424,6 @@ class ModelDevelopmentController(QtCore.QObject):
         if dialog is not None: dialog.deleteLater()
 
     def _annotations_imported(self, result):
-        from pathlib import Path
         from yolo_backprop.data_screening.session import _stamp
         w = self.window; root = Path(result['project_root'])
         # Neither the source folder nor its settings become a save destination.
@@ -422,15 +443,37 @@ class ModelDevelopmentController(QtCore.QObject):
         self.annotation_view.statusBar().showMessage(f'已导入 {len(result["imported"])} 份标注', 4000)
 
     def show_annotation(self):
-        self.navigation.show()
-        from pathlib import Path
+        from yolo_backprop.data_screening.workspace import is_dirty
+        if self._annotation: return
         page = self.screening_widget
-        if (page and page._export_worker is not None and page.session and self.window.image_root
-                and Path(self.window.image_root).resolve() == page.session.root):
-            current = self.screening_action if self.stack.currentWidget() is page else self.development_action
-            current.setChecked(True)
+        w = self.window
+        current = self.stack.currentWidget()
+        current_action = self.screening_action if current is page else self.development_action
+        if page and page._export_worker is not None:
+            current_action.setChecked(True)
             QtWidgets.QMessageBox.warning(self.window, '正在保存筛选', '请等待副本保存完成，再进入同一项目的数据标注。')
             return
+        if page and page.session and w.saved and self._can_replace_annotation(False, silent=True):
+            if is_dirty(page.session):
+                current_action.setChecked(True)
+                # Publish pending names and restores before opening their writable
+                # paths. Navigation never permanently deletes trash.
+                def enter_after_save():
+                    if self.stack.currentWidget() is current:
+                        self.show_annotation()
+
+                page.save_screening(keep_trash=True, on_saved=enter_after_save)
+                return
+            if w.image_root != str(page.session.root):
+                self.sync_screened_project(page.session)
+        self._show_annotation_page()
+        if (page and page.session and w.image_root == str(page.session.root)
+                and not w.load_finished and w.files_list):
+            name = page.active_image_name() if current is page else None
+            w.show_image(w.files_list.index(name) if name in w.files_list else w.current_index)
+
+    def _show_annotation_page(self):
+        self.navigation.show()
         if self._annotation: return
         self.stack.setCurrentWidget(self.annotation_view)
         for widget, visible in self._visible.items(): widget.setVisible(visible)

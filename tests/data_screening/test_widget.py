@@ -1,5 +1,6 @@
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+import json
 from pathlib import Path
 import tempfile
 import time
@@ -91,6 +92,80 @@ class ScreeningWidgetTests(unittest.TestCase):
         self.assertTrue(self.page.session.items[0].source.is_relative_to(self.page.workspace.root))
         self.assertEqual(self.page.session.items[0].source.read_bytes(), (self.original_root / 'a.png').read_bytes())
         self.assertEqual(self.page.images_label.text(), '图片 (2)')
+
+    def test_annotation_toggle_tracks_scaled_previews_swaps_and_project_changes(self):
+        page = self.page
+        Image.new('RGB', (4096, 2048), 'black').save(self.root / 'a.png')
+        document = {'info': {'description': 'ISAT', 'width': 4096, 'height': 2048},
+                    'objects': [{'category': 'box', 'segmentation': [
+                        [2304, 512], [3840, 512], [3840, 1536], [2304, 1536]]}]}
+        (self.root / 'a.json').write_text(json.dumps(document))
+        page.category_provider = lambda: [{'name': 'box', 'color': '#00ff00'}]
+        self.load()
+        label = page.session.items[0].annotation
+        original = label.read_bytes()
+        left, right = page.preview, page.comparison_preview
+
+        def green(view, x=0.75):
+            point = view.mapFromScene(view.sceneRect().width() * x, view.sceneRect().height() / 2)
+            return view.viewport().grab().toImage().pixelColor(point).green()
+
+        self.assertEqual(green(left), 0)
+        toggle = page.annotation_button
+        self.assertTrue(toggle.isVisible())
+        self.assertEqual(toggle.text(), '显示标注')
+        toggle.click()
+        self.assertEqual(toggle.text(), '隐藏标注')
+        self.assertGreater(green(left), 20)
+        self.assertEqual(green(left, .25), 0)
+        left.scale(1.2, 1.2)
+        self.assertGreater(green(left), 20)
+        transform = left.transform()
+        toggle.click()
+        self.assertEqual(green(left), 0)
+        self.assertEqual(left.transform(), transform)
+        toggle.click()
+        page.compare_with(str(self.root / 'b.png'))
+        self.wait(lambda: not page.active_workers())
+        self.assertGreater(green(left), 20)
+        self.assertEqual(green(right), 0)
+        page._swap_previews(right)
+        self.wait(lambda: not page.active_workers())
+        self.assertEqual(green(left), 0)
+        self.assertGreater(green(right), 20)
+        self.assertEqual(label.read_bytes(), original)
+        page.open_folder(str(self.original_root))
+        self.wait(lambda: not page._busy and not page.active_workers())
+        self.assertFalse(toggle.isChecked())
+        self.assertEqual(green(left), 0)
+
+    def test_triangle_label_stays_by_its_top_vertex(self):
+        triangle = {'info': {'description': 'ISAT', 'width': 320, 'height': 240},
+                    'objects': [{'category': 'triangle', 'segmentation': [[20, 220], [160, 30], [300, 220]]}]}
+        (self.root / 'a.json').write_text(json.dumps(triangle))
+        self.load()
+        view = self.page.preview
+        self.page.annotation_button.click()
+        image = view.viewport().grab().toImage()
+        # The upper-left corner of the bounding box lies far outside this contour.
+        self.assertEqual(image.pixelColor(view.mapFromScene(20, 30) + QtCore.QPoint(6, 6)).name(), '#ff0000')
+        self.assertNotEqual(image.pixelColor(view.mapFromScene(160, 30) + QtCore.QPoint(6, 6)).name(), '#ff0000')
+
+    def test_missing_or_invalid_annotation_clears_the_previous_overlay(self):
+        self.load()
+        page = self.page
+        before = page.preview.viewport().grab().toImage()
+        label = page.session.project_root / 'json' / 'a.json'
+        label.write_text(json.dumps({'info': {'description': 'ISAT', 'width': 320, 'height': 240},
+                                     'objects': [{'category': 'test', 'segmentation': [[10, 10], [270, 10], [270, 220]]}]}))
+        page.annotation_button.click()
+        self.assertNotEqual(before, page.preview.viewport().grab().toImage())
+        page.following_button.click(); self.wait(lambda: not page.active_workers())
+        color = page.preview.viewport().grab().toImage().pixelColor(page.preview.mapFromScene(210, 60))
+        self.assertEqual(color.name(), '#0000ff')
+        label.write_text('invalid')
+        page.previous_button.click(); self.wait(lambda: not page.active_workers())
+        self.assertEqual(before, page.preview.viewport().grab().toImage())
 
     def test_cancelled_file_picker_preserves_the_current_session(self):
         self.load(); session = self.page.session

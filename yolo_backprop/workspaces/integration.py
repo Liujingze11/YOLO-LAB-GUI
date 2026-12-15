@@ -232,7 +232,7 @@ class WorkspaceHomeController(QtCore.QObject):
 
     def _reset_workbench(self):
         c = self.controller; w = self.window
-        c.show_annotation()  # Restore annotation actions before retiring the old pages.
+        c._show_annotation_page()  # Restore actions without saving a discarded screening session.
         for name in ('widget', 'screening_widget'):
             page = getattr(c, name)
             if page is not None:
@@ -249,7 +249,9 @@ class WorkspaceHomeController(QtCore.QObject):
         w.files_dock_widget.update_widget(); w.show_image(0)
 
     def configure_screening(self, page):
-        if self.current_root is None: return
+        if self.current_root is None:
+            page.session_loaded.connect(self.controller.sync_screened_project)
+            return
         page.workspace_home = self.show_home
         page.session_loaded.connect(self._screening_loaded)
 
@@ -265,13 +267,7 @@ class WorkspaceHomeController(QtCore.QObject):
             state = info['state']; state['project_name'] = session.project_root.name
             self.store.update(self.current_root, state=state)
             restore, self._restore_annotation = self._restore_annotation, False
-            if restore and session.items:
-                result = {'image_root': str(session.project_root / 'images'),
-                          'label_root': str(session.project_root / 'json'),
-                          'files': [item.name for item in session.items]}
-                if self.controller.open_screened_project(result):
-                    index = state.get('annotation_index', 0)
-                    if type(index) is int and 0 <= index < len(session.items): self.window.show_image(index)
+            self.controller.sync_screened_project(session, restore=restore, index=state.get('annotation_index', 0))
         except (OSError, ValueError, TypeError) as exc:
             self._error(exc)
 

@@ -104,7 +104,7 @@ def widget_stylesheet(dark=False):
         border: 1px solid rgba(0,0,0,25); border-radius: 9px; padding: 6px 12px; }
     QPushButton:hover { background: rgba(255,255,255,250); border-color: rgba(0,0,0,60); }
     QPushButton:pressed { background: rgba(230,230,230,210); }
-    QPushButton:default, QPushButton[glassRole="primary"] {
+    QPushButton:default, QPushButton[glassRole="primary"], QWidget#DataScreening QPushButton:checked {
         background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #1987ff,stop:1 #007aff);
         color: white; border: 1px solid rgba(0,100,220,140); }
     QPushButton:default:hover, QPushButton[glassRole="primary"]:hover { background: #1987ff; }

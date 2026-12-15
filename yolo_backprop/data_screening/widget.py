@@ -5,11 +5,12 @@ from uuid import uuid4
 
 from PyQt5 import QtCore, QtGui, QtWidgets
 
+from ..annotation_import import validate_annotation
 from .workers import ScanWorker, PreviewWorker, SaveWorker
 from .views import (FolderGrid, FolderDropArea, ImagePreview, TrashStrip, ItemDropArea,
                     dropped_folder, dropped_image, dropped_items, accept_copy, ITEMS_MIME)
 from .shortcuts import COMMANDS, ShortcutSettings, ShortcutDialog
-from .workspace import Workspace, WorkspaceSettings, is_dirty
+from .workspace import Workspace, WorkspaceSettings, is_dirty, _safe_file
 from .dialogs import ImportDialog, TrashDialog
 from .controls import TaskIndicator
 
@@ -28,6 +29,7 @@ class DataScreeningWidget(QtWidgets.QWidget):
         self.before_import = lambda: True
         self.before_save = lambda: True
         self.category_provider = lambda: []
+        self.live_annotations = lambda path: None
         self.workspace_settings = WorkspaceSettings()
         self.workspace = None
         self.workspace_home = None
@@ -36,6 +38,7 @@ class DataScreeningWidget(QtWidgets.QWidget):
             except (OSError, ValueError): pass
         self._after_save_callback = None
         self._save_import = False
+        self._keep_trash = False
         self._saved_preview_ids = (None, None)
         self._scan_worker = self._export_worker = self._preview_worker = None
         self._comparison_worker = None
@@ -97,6 +100,10 @@ class DataScreeningWidget(QtWidgets.QWidget):
         self.previous_button.clicked.connect(lambda: self.command_actions['previous'].trigger())
         self.following_button = QtWidgets.QPushButton('下一张')
         self.following_button.clicked.connect(lambda: self.command_actions['next'].trigger())
+        self.annotation_button = QtWidgets.QPushButton('显示标注')
+        self.annotation_button.setCheckable(True)
+        self.annotation_button.setToolTip('在单图或对比预览中显示和隐藏标注轮廓及类别')
+        self.annotation_button.toggled.connect(self._toggle_annotations)
         self.position_label = QtWidgets.QLabel('0 / 0')
         self.position_label.setAlignment(QtCore.Qt.AlignCenter)
         self.position_label.setMinimumWidth(72)
@@ -109,6 +116,7 @@ class DataScreeningWidget(QtWidgets.QWidget):
         preview_tools.addWidget(self.previous_button)
         preview_tools.addWidget(self.position_label)
         preview_tools.addWidget(self.following_button)
+        preview_tools.addWidget(self.annotation_button)
         preview_tools.addStretch()
         right = QtWidgets.QWidget(); right_layout = QtWidgets.QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0); right_layout.setSpacing(8)
@@ -287,6 +295,10 @@ class DataScreeningWidget(QtWidgets.QWidget):
     def _active_path(self):
         return self._comparison_requested if self._active_preview is self.comparison_preview else self._preview_requested
 
+    def active_image_name(self):
+        row = self._rows.get(self._active_path())
+        return row.data(QtCore.Qt.UserRole).name if row else None
+
     def _activate_preview(self, view):
         if view is self.comparison_preview and not self._comparison_open: view = self.preview
         self._active_preview = view
@@ -381,7 +393,7 @@ class DataScreeningWidget(QtWidgets.QWidget):
                 QtWidgets.QMessageBox.Save)
         if answer == QtWidgets.QMessageBox.Discard: return True
         if answer == QtWidgets.QMessageBox.Save:
-            if self.save_screening(): self._after_save_callback = continuation
+            self.save_screening(on_saved=continuation)
         return False
 
     def _make_preview_panel(self, view):
@@ -469,6 +481,7 @@ class DataScreeningWidget(QtWidgets.QWidget):
 
     def _loaded(self, session):
         if self._cancelled: return
+        self.annotation_button.setChecked(False)
         self.session = session
         self._transfer_token = uuid4().hex
         self.grid.session_token = self.trash_list.session_token = self._transfer_token
@@ -604,6 +617,38 @@ class DataScreeningWidget(QtWidgets.QWidget):
             view.image_info.set_image_info(name, width, height)
         self._update_position()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.annotation_button.isChecked():
+            self._refresh_annotations(self.preview, self.comparison_preview)
+
+    def _preview_annotations(self, asset):
+        live = self.live_annotations(asset.source)
+        if live is not None: return live
+        # Use the file on disk until a pending rename or restore has been saved.
+        # A new label may have been created since this session was scanned.
+        label = asset.source.parent.parent / 'json' / asset.source.with_suffix('.json').name
+        try:
+            _safe_file(self.session.project_root, label)
+            document = json.loads(label.read_text(encoding='utf-8-sig'))
+            validate_annotation(document, {'width': asset.width, 'height': asset.height})
+        except (OSError, ValueError, TypeError, OverflowError, RecursionError):
+            return []
+        return [(obj['category'], QtGui.QPolygonF([QtCore.QPointF(x, y) for x, y in obj['segmentation']]))
+                for obj in sorted(document['objects'], key=lambda obj: obj.get('layer', 2))]
+
+    def _toggle_annotations(self, visible):
+        self.annotation_button.setText('隐藏标注' if visible else '显示标注')
+        self._refresh_annotations(self.preview, self.comparison_preview)
+
+    def _refresh_annotations(self, *views):
+        visible = self.annotation_button.isChecked()
+        colors = {c.get('name'): c.get('color') for c in self.category_provider()} if visible else {}
+        for view in views:
+            row = self._rows.get(view.displayed_path)
+            shapes = self._preview_annotations(row.data(QtCore.Qt.UserRole)) if visible and row else []
+            view.set_annotations(shapes, colors)
+
     def _remember_drag_anchor(self):
         self._drag_anchor = self._preview_requested or self.preview.displayed_path
         self._drag_anchor_state = self.preview.view_state()
@@ -636,6 +681,7 @@ class DataScreeningWidget(QtWidgets.QWidget):
     def _preview_ready(self, path, image):
         if path == self._preview_requested:
             self.preview.show_image(path, image)
+            if self.annotation_button.isChecked(): self._refresh_annotations(self.preview)
             self._refresh_preview_labels(); self._update_actions()
 
     def _preview_finished(self, worker):
@@ -685,6 +731,7 @@ class DataScreeningWidget(QtWidgets.QWidget):
     def _comparison_ready(self, revision, path, image):
         if revision == self._comparison_revision and path == self._comparison_requested:
             self.comparison_preview.show_image(path, image)
+            if self.annotation_button.isChecked(): self._refresh_annotations(self.comparison_preview)
             self._refresh_preview_labels(); self._update_actions()
 
     def _comparison_finished(self, worker, revision):
@@ -812,9 +859,11 @@ class DataScreeningWidget(QtWidgets.QWidget):
         if self._busy or not self.session or not self.session.items or not self.before_import(): return
         self.save_screening(import_after=True)
 
-    def save_screening(self, import_after=False):
+    def save_screening(self, import_after=False, *, keep_trash=False, on_saved=None):
         if self._busy or not self.session or not self.before_save(): return False
         self._save_import = import_after
+        self._keep_trash = keep_trash
+        self._after_save_callback = on_saved
         ids = []
         for path in (self._preview_requested, self._comparison_requested):
             row = self._rows.get(path)
@@ -853,8 +902,10 @@ class DataScreeningWidget(QtWidgets.QWidget):
         self._summary(); self._update_actions()
         if self._cancelled:
             self._after_save_callback = None; self._save_import = False
+            # The snapshot is already committed. Cancel only the pending UI actions.
+            self.project_saved.emit(self._last_project)
             return
-        if not worker.purge and self.session.trash and self._confirm_purge():
+        if not self._keep_trash and not worker.purge and self.session.trash and self._confirm_purge():
             self._start_save(purge=True); return
         if self._save_import and self.session.items: self.project_ready.emit(self._last_project)
         else: self.project_saved.emit(self._last_project)
@@ -915,6 +966,7 @@ class DataScreeningWidget(QtWidgets.QWidget):
                    'exit_compare': self._comparison_open, 'select_all': has_items}
         for key, value in enabled.items(): self.command_actions[key].setEnabled(value)
         self.previous_button.setEnabled(previous); self.following_button.setEnabled(following)
+        self.annotation_button.setEnabled(has_items)
         self.settings_action.setEnabled(not self._busy)
 
     def active_workers(self):

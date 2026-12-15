@@ -200,8 +200,10 @@ class WorkspaceIntegrationTests(unittest.TestCase):
         page = self.controller.screening_widget; self.fixture.wait_for_screening(page)
         project = page.session.project_root
         self.assertTrue((project / 'json' / 'sample.json').is_file())
-        self.assertTrue(self.controller.open_screened_project({'image_root': str(project / 'images'),
-                        'label_root': str(project / 'json'), 'files': ['sample.png']}))
+        self.assertIs(self.controller.stack.currentWidget(), page)
+        self.assertEqual(self.window.files_list, ['sample.png'])
+        self.controller.annotation_action.trigger()
+        self.assertEqual(Path(self.window.label_root), project / 'json')
         self.assertEqual(len(self.window.polygons), 2)
         self.assertEqual({str(p.relative_to(source)): p.read_bytes() for p in source.rglob('*') if p.is_file()}, before)
 

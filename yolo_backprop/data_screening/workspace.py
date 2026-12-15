@@ -49,6 +49,19 @@ def _safe_file(root, path, required=True):
     if required and not path.is_file(): raise ValueError('项目副本不存在：' + str(path))
 
 
+def read_category_config(path, fallback=()):
+    if not path.exists(): return {'label': list(fallback)}
+    try:
+        value = yaml.safe_load(path.read_text(encoding='utf-8'))
+    except yaml.YAMLError as exc:
+        raise ValueError('当前项目类别设置无效，请先修复 isat.yaml') from exc
+    if (not isinstance(value, dict) or not isinstance(value.get('label'), list)
+            or any(not isinstance(c, dict) or not isinstance(c.get('name'), str)
+                   or not isinstance(c.get('color', ''), str) for c in value['label'])):
+        raise ValueError('当前项目类别设置无效，请先修复 isat.yaml')
+    return value
+
+
 def _read_manifest(root):
     _safe_file(root, root / MARKER)
     document = json.loads((root / MARKER).read_text(encoding='utf-8'))
@@ -153,6 +166,11 @@ class Workspace:
         path = path.resolve()
         if path.parent != self.project_dir: raise ValueError('请选择当前工作空间 projects 下的筛选项目')
         document = _read_manifest(path)
+        # Annotation now binds on load. Check its configuration in the scan
+        # worker before replacing the active session or writing any defaults.
+        config = path / 'json' / 'isat.yaml'
+        _safe_file(path, config, False)
+        read_category_config(config)
         session = ScreeningSession(path / 'images', [], [])
         for entry in document['entries']:
             image, label = _paths(path, entry)

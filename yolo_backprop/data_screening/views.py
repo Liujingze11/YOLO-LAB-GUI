@@ -348,6 +348,7 @@ class ImagePreview(QtWidgets.QGraphicsView):
         self.setObjectName('ScreeningPreview')
         self.displayed_path = None
         self.image_size = QtCore.QSize()
+        self._annotations = []
         self._fit = True
         self.allow_compare = False
         self._drop_hint = None
@@ -450,6 +451,51 @@ class ImagePreview(QtWidgets.QGraphicsView):
             self._pan_origin = None; self.unsetCursor(); event.accept(); return
         super().mouseReleaseEvent(event)
 
+    def set_annotations(self, shapes, colors):
+        self._annotations = []
+        if shapes and not self.image_size.isEmpty():
+            scale = QtGui.QTransform.fromScale(self.sceneRect().width() / self.image_size.width(),
+                                               self.sceneRect().height() / self.image_size.height())
+            for category, polygon in shapes:
+                if len(polygon) < 3: continue
+                color = QtGui.QColor(colors.get(category) or '#3584e4')
+                if not color.isValid(): color = QtGui.QColor('#3584e4')
+                polygon = scale.map(polygon)
+                anchor = min(polygon, key=lambda point: (point.y(), point.x()))
+                self._annotations.append((category, polygon, color, anchor))
+        self.viewport().update()
+
+    def drawForeground(self, painter, rect):
+        if not self._annotations: return
+        # Paint in viewport coordinates for legible labels and constant stroke
+        # widths. The pixmap remains the sole scene item during drags and swaps.
+        painter.save()
+        transform = painter.worldTransform()
+        painter.resetTransform()
+        bounds = transform.mapRect(self.sceneRect())
+        painter.setClipRect(bounds, QtCore.Qt.IntersectClip)
+        painter.setRenderHint(QtGui.QPainter.Antialiasing)
+        metrics = painter.fontMetrics()
+        for category, polygon, color, anchor in self._annotations:
+            if not polygon.boundingRect().intersects(rect): continue
+            outline = transform.map(polygon)
+            fill = QtGui.QColor(color)
+            fill.setAlpha(58)
+            painter.setBrush(fill)
+            painter.setPen(QtGui.QPen(color, 2))
+            painter.drawPolygon(outline)
+            text = metrics.elidedText(category, QtCore.Qt.ElideRight, 160)
+            tag = QtCore.QRectF(transform.map(anchor),
+                                QtCore.QSizeF(metrics.horizontalAdvance(text) + 12, metrics.height() + 4))
+            if tag.right() > bounds.right(): tag.moveRight(bounds.right())
+            if tag.bottom() > bounds.bottom(): tag.moveBottom(bounds.bottom())
+            painter.setPen(QtCore.Qt.NoPen)
+            painter.setBrush(QtGui.QColor(20, 22, 26, 205))
+            painter.drawRoundedRect(tag, 4, 4)
+            painter.setPen(QtCore.Qt.white)
+            painter.drawText(tag, QtCore.Qt.AlignCenter, text)
+        painter.restore()
+
     def paintEvent(self, event):
         super().paintEvent(event)
         if not self._drop_hint:
@@ -485,12 +531,13 @@ class ImagePreview(QtWidgets.QGraphicsView):
     def view_state(self):
         if not self.displayed_path: return None
         return (self.displayed_path, self.scene().items()[0].pixmap(), QtGui.QTransform(self.transform()),
-                self._fit, self.mapToScene(self.viewport().rect().center()), QtCore.QSize(self.image_size))
+                self._fit, self.mapToScene(self.viewport().rect().center()), QtCore.QSize(self.image_size),
+                self._annotations)
 
     def restore_view_state(self, state):
         if state is None:
             self.clear_image(); return
-        path, pixmap, transform, fit, center, image_size = state
+        path, pixmap, transform, fit, center, image_size, self._annotations = state
         self.scene().clear(); self.scene().addPixmap(pixmap)
         self.scene().setSceneRect(QtCore.QRectF(pixmap.rect()))
         self.displayed_path = path
@@ -503,6 +550,7 @@ class ImagePreview(QtWidgets.QGraphicsView):
             self.setTransform(transform); self.centerOn(center)
 
     def show_image(self, path, image):
+        self._annotations = []
         self.scene().clear()
         self.scene().addPixmap(QtGui.QPixmap.fromImage(image))
         self.scene().setSceneRect(QtCore.QRectF(image.rect()))
@@ -514,6 +562,7 @@ class ImagePreview(QtWidgets.QGraphicsView):
         self.fit_image()
 
     def clear_image(self):
+        self._annotations = []
         self.scene().clear()
         self.displayed_path = None
         self.image_size = QtCore.QSize()

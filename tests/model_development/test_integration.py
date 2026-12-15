@@ -317,6 +317,134 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(c.widget.train_tab.tr_epochs.value(), 23)
         w.saved = True
 
+    def test_screening_previews_new_and_unsaved_polygons_without_writing_them(self):
+        from PIL import Image
+        from yolo_backprop.annotation import Object
+        from yolo_backprop.widgets.polygon import Polygon
+        w = self.window; c = self.controller()
+        source = Path(self.temp.name) / 'a.png'
+        Image.new('RGB', (320, 240), 'black').save(source)
+        c.show_screening(); page = c.screening_widget
+        page.open_files([source]); self.wait_for_screening(page)
+        page.annotation_button.click()
+        c.annotation_action.trigger()
+        polygon = Polygon()
+        w.scene.addItem(polygon)
+        polygon.load_object(Object('person', 1, [(20, 20), (140, 20), (140, 160), (20, 160)], 0, 1, []))
+        w.polygons.append(polygon)
+        w.set_saved_state(False)
+        label = Path(w.current_label.label_path)
+
+        def red(x):
+            view = page.preview
+            return view.viewport().grab().toImage().pixelColor(view.mapFromScene(x, 100)).red()
+
+        c.show_screening(); self.app.processEvents()
+        self.assertGreater(red(80), 20)
+        self.assertFalse(label.exists())
+        self.assertFalse(w.saved)
+        c.show_annotation()
+        self.assertIs(w.polygons[0], polygon)
+        polygon.setPos(150, 0)
+        w.save()
+        c.show_screening(); self.app.processEvents()
+        self.assertEqual(red(80), 0)
+        self.assertGreater(red(230), 20)
+        page.annotation_button.click()
+        self.assertEqual(red(230), 0)
+        self.assertTrue(label.is_file())
+
+    def test_screening_files_populate_annotation_without_leaving_screening(self):
+        from PIL import Image
+        w = self.window; c = self.controller()
+        source = Path(self.temp.name) / 'original'; source.mkdir()
+        for name in ('a.png', 'b.png', 'other.png'):
+            Image.new('RGB', (80, 60), 'red').save(source / name)
+        c.show_screening(); page = c.screening_widget
+        page.open_files([source / 'a.png', source / 'b.png'])
+        self.wait_for_screening(page)
+        self.assertIs(c.stack.currentWidget(), page)
+        self.assertEqual(w.files_list, ['a.png', 'b.png'])
+        self.assertEqual(Path(w.image_root), page.session.root)
+        self.assertEqual(Path(w.label_root), page.session.project_root / 'json')
+        self.assertFalse(list(Path(w.label_root).glob('*.json')))
+        page.grid.setCurrentRow(1); self.wait_for_screening(page)
+        c.annotation_action.trigger()
+        self.assertIs(c.stack.currentWidget(), c.annotation_view)
+        self.assertEqual(w.current_label.img_name, 'b.png')
+        w.save()
+        self.assertTrue((Path(w.label_root) / 'b.json').is_file())
+        self.assertFalse((source / 'b.json').exists())
+
+    def test_entering_annotation_applies_screening_edits_and_keeps_trash_recoverable(self):
+        from PIL import Image
+        w = self.window; c = self.controller()
+        source = Path(self.temp.name) / 'original'; source.mkdir()
+        for name in ('a.png', 'b.png'):
+            Image.new('RGB', (80, 60), 'red').save(source / name)
+        c.show_screening(); page = c.screening_widget
+        page.open_folder(str(source)); self.wait_for_screening(page)
+        page.command_actions['remove'].trigger()
+        with patch.object(QtWidgets.QInputDialog, 'getText', return_value=('kept', True)):
+            page.command_actions['rename'].trigger()
+
+        def enter_annotation():
+            c.annotation_action.trigger(); self.wait_for_screening(page)
+            self.app.processEvents()  # Deliver the navigation queued by save completion.
+            self.assertIs(c.stack.currentWidget(), c.annotation_view)
+
+        with patch.object(page, '_confirm_purge', return_value=True):
+            enter_annotation()
+            self.assertEqual(w.files_list, ['kept.png'])
+            self.assertEqual(w.current_label.img_name, 'kept.png')
+            self.assertEqual([i.name for i in page.session.trash], ['a.png'])
+            c.show_screening()
+            page.command_actions['remove'].trigger()
+            enter_annotation()
+            self.assertEqual(w.files_list, [])
+            self.assertIsNone(w.current_label)
+            c.show_screening()
+            page.restore_items([page.session.trash[0]])
+            enter_annotation()
+            self.assertEqual(w.files_list, ['a.png'])
+            self.assertEqual(w.current_label.img_name, 'a.png')
+        self.assertEqual(sorted(p.name for p in source.iterdir()), ['a.png', 'b.png'])
+
+    def test_pending_screening_changes_do_not_lock_out_an_unfinished_contour(self):
+        w = self.window; c = self.controller()
+        c.show_screening(); page = c.screening_widget
+        page.open_folder(str(Path(__file__).parents[1] / 'fixtures'))
+        self.wait_for_screening(page)
+        c.show_annotation()
+        w.scene.start_draw_polygon()
+        contour = w.scene.current_graph
+        contour.addPoint(QtCore.QPointF(45, 40))
+        c.show_screening()
+        page.command_actions['remove'].trigger()
+        with patch.object(QtWidgets.QMessageBox, 'warning'):
+            c.annotation_action.trigger()
+        self.assertIs(c.stack.currentWidget(), c.annotation_view)
+        self.assertIs(w.scene.current_graph, contour)
+        self.assertEqual(contour.points, [QtCore.QPointF(45, 40)])
+        w.scene.cancel_draw()
+
+    def test_cancelling_navigation_after_save_commit_keeps_annotation_list_in_sync(self):
+        from PIL import Image
+        w = self.window; c = self.controller()
+        source = Path(self.temp.name) / 'original'; source.mkdir()
+        for name in ('a.png', 'b.png'):
+            Image.new('RGB', (80, 60), 'red').save(source / name)
+        c.show_screening(); page = c.screening_widget
+        page.open_folder(str(source)); self.wait_for_screening(page)
+        page.command_actions['remove'].trigger()
+        c.annotation_action.trigger()
+        self.assertTrue(page._export_worker.wait(5000))
+        page.stop_workers(); self.wait_for_screening(page)
+        self.assertIs(c.stack.currentWidget(), page)
+        self.assertEqual(w.files_list, ['b.png'])
+        c.annotation_action.trigger()
+        self.assertEqual(w.current_label.img_name, 'b.png')
+
     def test_screening_import_opens_real_canvas_and_saves_json_separately(self):
         from PIL import Image
         w = self.window; c = self.controller()

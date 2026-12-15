@@ -4,6 +4,8 @@
 >
 > Repository: [YOLO-LAB-GUI](https://github.com/Liujingze11/YOLO-LAB-GUI). The native workbench is developed directly on `main`, the only maintained branch; the local checkout is named `YOLO-LAB-GUI`. The previous GUI / Electron checkout is preserved in the local history archive.
 >
+> **Screening and annotation (1.5.12)** share the retained images on import and reopen. The first visit to Annotation opens the project image being previewed. Switching saves pending screening changes and keeps trashed copies recoverable. Unsaved annotations stay on the current canvas. Screening shows clean images by default. Use **显示标注** below the preview to see outlines and categories on both sides of a comparison, and **隐藏标注** to hide them. The toggle resets for each project. Previewing does not write any labels.
+>
 > **Consistent parameter fields (1.5.11):** the experiment name now sits at the top of Training mode. Basic and advanced hyperparameters use two aligned columns; all parameter inputs, including augmentation and experiment name, share 112×36 dimensions and centered values. Device and optimizer selectors retain native selection behavior, with full values available on hover. [Screenshots and verification](docs/superpowers/verification/2026-12-03-unified-parameter-fields/README.md).
 >
 > **Compact hyperparameters (1.5.10):** epochs, image size and batch size share one row; device and experiment name share the next. Advanced parameters use paired inline fields. Rows wrap as the configuration column narrows or translated labels grow, retaining keyboard editing and step arrows. [Screenshots and verification](docs/superpowers/verification/2026-12-03-compact-hyperparameters/README.md).
@@ -41,7 +43,7 @@ python -m pip install -e '.[yolo]'
 # Installed console command: yolo-backprop
 ```
 
-The application is **YOLO-BACKPROP**, the repository is **YOLO-LAB-GUI**, and the Python package is `yolo_backprop`. The current version is **1.5.11**.
+The application is **YOLO-BACKPROP**, the repository is **YOLO-LAB-GUI**, and the Python package is `yolo_backprop`. The current version is **1.5.12**.
 
 `run-isat.sh` and `ISAT_PYTHON` remain compatibility entry points. Default categories live in `yolo_backprop/categories.yaml`; personal software settings are preserved. Model settings prefer `YOLO_BACKPROP_MODEL_DATA_DIR`, with support for the legacy variable and existing data directory. ISAT JSON / isat.yaml annotations and installed legacy plugins remain supported.
 

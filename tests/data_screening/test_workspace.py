@@ -124,6 +124,19 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(WorkspaceSettings(path).root, self.workspace.root)
         self.assertEqual(list(self.workspace.projects()), [])
 
+    def test_reopen_rejects_unsafe_or_broken_automatic_annotation_config(self):
+        session = self.workspace.import_folder(self.source)
+        config = session.project_root / 'json' / 'isat.yaml'
+        config.symlink_to(self.source / 'outside.yaml')
+        with self.assertRaises(ValueError):
+            self.workspace.open_project(session.project_root)
+        config.unlink()
+        for invalid in ('label: [', 'label: [123]', ''):
+            config.write_text(invalid)
+            with self.assertRaises(ValueError):
+                self.workspace.open_project(session.project_root)
+        self.assert_originals()
+
     def test_record_ids_cannot_be_paths_in_a_forged_manifest(self):
         session = self.workspace.import_folder(self.source)
         marker = session.project_root / '.yolo-backprop-project.json'

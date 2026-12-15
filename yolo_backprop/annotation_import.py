@@ -12,7 +12,7 @@ import uuid
 import yaml
 
 from .data_screening.session import _key, _stamp
-from .data_screening.workspace import MARKER, _atomic_json, _read_manifest, _safe_file
+from .data_screening.workspace import MARKER, _atomic_json, _read_manifest, _safe_file, read_category_config
 
 
 @dataclass(frozen=True)
@@ -44,7 +44,7 @@ def _number(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
-def _validate(document, entry):
+def validate_annotation(document, entry):
     info = document.get('info') if isinstance(document, dict) else None
     if not isinstance(info, dict) or info.get('description') != 'ISAT':
         raise ValueError('仅支持 ISAT JSON')
@@ -103,7 +103,7 @@ def preview_import(project_root, source_root, categories=(), check_cancelled=lam
             target = root / 'json' / (Path(name).stem + '.json')
             try:
                 data = path.read_bytes(); annotation = json.loads(data.decode('utf-8-sig'))
-                _validate(annotation, entry)
+                validate_annotation(annotation, entry)
                 row = ImportRow(path, name, 'conflict' if target.exists() else 'ready', '',
                                 hashlib.sha256(data).hexdigest(), _digest(target), _stamp(root / 'images' / name))
             except (OSError, ValueError, TypeError, OverflowError) as exc:
@@ -137,10 +137,7 @@ def _snapshot(root):
 
 
 def _merge_categories(config, documents, fallback):
-    value = yaml.safe_load(config.read_text(encoding='utf-8')) if config.exists() else {'label': list(fallback)}
-    if (not isinstance(value, dict) or not isinstance(value.get('label'), list)
-            or any(not isinstance(c, dict) or not isinstance(c.get('name'), str) for c in value['label'])):
-        raise ValueError('当前项目类别设置无效，请先修复 isat.yaml')
+    value = read_category_config(config, fallback)
     names = {c['name'] for c in value['label']}
     palette = ('#3584e4', '#e66100', '#33a06f', '#9141ac', '#c64600', '#1c71d8')
     for document in documents:
@@ -181,7 +178,7 @@ def import_annotations(plan, replace=False, check_cancelled=lambda: None, progre
         for index, row in enumerate(rows):
             check_cancelled()
             document = json.loads(row.source.read_text(encoding='utf-8-sig'))
-            _validate(document, entries[row.image_name])
+            validate_annotation(document, entries[row.image_name])
             document['info'].update(name=row.image_name, folder=str(root / 'images'))
             target = stage / 'json' / (Path(row.image_name).stem + '.json')
             _atomic_json(target, document); documents.append(document)
